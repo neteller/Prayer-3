@@ -1,0 +1,10 @@
+World Clock city catalogue © GeoNames, https://www.geonames.org/
+Source: https://download.geonames.org/export/dump/
+Licensed under Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+
+Derived from cities15000.zip, countryInfo.txt and admin1CodesASCII.txt.
+Reformatted, joined to country/administrative names, sorted by population,
+and compressed for offline use. Alternate names are retained for search.
+Source file checksums and coverage: world-cities-manifest.json.
+The data is provided as is, without warranty of completeness or accuracy.

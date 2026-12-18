@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="app.expressiveclock.AlarmCardTransitionProbeActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.MaterialClock.App" />
+        <activity android:name="app.expressiveclock.AlarmConfirmationProbeActivity" android:theme="@style/Theme.MaterialClock.App" android:exported="true" /><activity android:name="app.expressiveclock.WidgetComparisonActivity" android:theme="@style/Theme.MaterialClock.App" android:exported="true" /><activity android:name="app.expressiveclock.ImmersiveProbeActivity" android:exported="true" /><activity android:name="app.expressiveclock.ExpandedIslandProbeActivity" android:theme="@style/Theme.MaterialClock.App" android:exported="true" android:configChanges="orientation|screenSize|screenLayout" /><activity android:name="app.expressiveclock.IslandDisplayProbeActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout" />
+    </application>
+    <instrumentation android:name="app.expressiveclock.Phase3Probe" android:targetPackage="app.expressiveclock.debug" />
+    <instrumentation android:name="app.expressiveclock.CalibrationProbe" android:targetPackage="app.expressiveclock.debug" />
+    <instrumentation android:name="app.expressiveclock.AlarmProbe" android:targetPackage="app.expressiveclock.debug" android:label="ADB alarm regression probe" />
+    <instrumentation android:name="app.expressiveclock.LayoutProbe" android:targetPackage="app.expressiveclock.debug" android:label="Opt-in ADB layout fixture" />
+    <instrumentation android:name="app.expressiveclock.FollowupAlarmProbe" android:targetPackage="app.expressiveclock.debug" />
+    <instrumentation android:name="app.expressiveclock.BootRecoveryProbe" android:targetPackage="app.expressiveclock.debug" />
+    <instrumentation android:name="app.expressiveclock.DateAlarmProbe" android:targetPackage="app.expressiveclock.debug" />
+</manifest>

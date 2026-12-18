@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  updatePeriodMillis is 0 on purpose. The framework floor is 30 minutes, which is both far too slow
+  for a clock and completely unnecessary: the hands are ticked by the host's own AnalogClock and the
+  date by its TextClock, so this app never needs a periodic wakeup at all.
+
+  configure is fully qualified. A leading dot here is a silent ActivityNotFoundException, because
+  the framework does intent.setComponent(info.configure) with no package resolution.
+
+  The API 31 attributes (targetCell*, maxResize*, description, widgetFeatures) are kept in the
+  binary XML by aapt and ignored by older parsers, so no -v31 split is needed.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:label="@string/analog_widget_label"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="44dp"
+    android:minResizeHeight="44dp"
+    android:maxResizeWidth="320dp"
+    android:maxResizeHeight="320dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_clock_placeholder"
+    android:previewImage="@mipmap/ic_launcher"
+    android:description="@string/analog_widget_description"
+    android:configure="app.expressiveclock.widget.ClockWidgetConfigActivity"
+    android:widgetFeatures="reconfigurable" />

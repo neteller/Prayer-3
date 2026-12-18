@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="26dp"
+    android:height="26dp"
+    android:viewportWidth="26"
+    android:viewportHeight="26">
+    <!-- Optical centring compensates for the heavier clock outline on the left. -->
+    <group android:translateX="2.08" android:translateY="0.82">
+        <path
+            android:pathData="M15.9,8.4 C14.5,5.9 12,4.3 9.15,4.3 C4.85,4.3 1.4,7.75 1.4,12.05 C1.4,16.35 4.85,19.8 9.15,19.8 C10.6,19.8 11.95,19.42 13.13,18.73 M9.2,7.5 L9.2,12.15 L11.85,13.95"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="1.55"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M14,9.97 L18.72,13.22 L14,16.47 Z M19.18,9.97 L23.9,13.22 L19.18,16.47 Z" />
+    </group>
+</vector>

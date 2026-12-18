@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="prayer_widget_preview_bg">#FF23252A</color>
+    <color name="prayer_widget_preview_on_surface">#FFE6E8EE</color>
+    <color name="prayer_widget_preview_minor">#FFA8ABB4</color>
+    <color name="prayer_widget_preview_accent">#FF9BC3FF</color>
+</resources>

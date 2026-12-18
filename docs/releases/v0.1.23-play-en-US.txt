@@ -1,0 +1,5 @@
+• See your next alarm's time and live countdown in a compact capsule.
+• Show optional alarm names on your alarm cards.
+• Set separate in-app and background timer increments in one dialog.
+• Find overlay settings and the Expressive Island link in a dedicated section.
+• Get help, report bugs and suggest improvements from Contact & Support.

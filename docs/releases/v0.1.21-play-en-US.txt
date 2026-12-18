@@ -1,0 +1,6 @@
+World Clock improvements:
+• Search over 34,000 major cities and capitals worldwide.
+• Find cities by country, alternate spelling or names without accents.
+• Add multiple cities in the same timezone, each with its own name.
+• More accurate day/night shading for the selected city.
+• Your existing saved clocks are preserved.
