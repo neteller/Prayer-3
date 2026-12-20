@@ -4,13 +4,17 @@ import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -71,19 +75,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.getSystemService
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.expressiveclock.R
 import app.expressiveclock.core.DND_DURATION_OPTIONS
 import app.expressiveclock.core.DailyPrayerSchedule
 import app.expressiveclock.core.MuslimWorldLeagueCalculator
@@ -98,6 +117,7 @@ import app.expressiveclock.ui.sheets.alarmSoundTitle
 import app.expressiveclock.ui.sheets.rememberAlarmSoundSelector
 import app.expressiveclock.ui.theme.ClockFace
 import app.expressiveclock.widget.MoonPhaseBitmap
+import app.expressiveclock.widget.PrayerCompactWidgetProvider
 import app.expressiveclock.widget.PrayerWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -110,7 +130,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val format24 = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
-private val format12 = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
 @Composable
 fun PrayersScreen(
@@ -137,9 +156,16 @@ fun PrayersScreen(
     val hijriText = remember(today, prayerSettings.hijriDayOffset) {
         MuslimWorldLeagueCalculator.hijriDateText(today, prayerSettings.hijriDayOffset)
     }
+    val hijriArabicText = remember(today, prayerSettings.hijriDayOffset) {
+        MuslimWorldLeagueCalculator.hijriDateArabicText(today, prayerSettings.hijriDayOffset)
+    }
     val gregorianText = remember(today) {
         MuslimWorldLeagueCalculator.gregorianDateText(today)
     }
+    val prayerProgress = remember(now.minute, now.hour, schedule) {
+        MuslimWorldLeagueCalculator.dailyPrayerProgress(now, schedule)
+    }
+    var compactPreview by rememberSaveable { mutableStateOf(false) }
     val moonPhase = remember(today, prayerSettings.hijriDayOffset) {
         MuslimWorldLeagueCalculator.moonPhaseFraction(today, prayerSettings.hijriDayOffset)
     }
@@ -255,7 +281,12 @@ fun PrayersScreen(
                 PrayerWidgetPreviewCard(
                     moonBitmap = moonBitmap,
                     hijriDate = hijriText,
+                    hijriArabicDate = hijriArabicText,
                     gregorianDate = gregorianText,
+                    gregorianShortDate = gregorianText,
+                    prayerProgress = prayerProgress,
+                    compactMode = compactPreview,
+                    onCompactModeChange = { compactPreview = it },
                     schedule = schedule,
                     today = today,
                     nextPrayer = nextPrayer.prayer.takeIf { nextPrayer.date == today },
@@ -265,8 +296,13 @@ fun PrayersScreen(
                     pinSupported = pinWidgetSupported,
                     onPinWidget = {
                         runCatching {
+                            val provider = if (compactPreview) {
+                                PrayerCompactWidgetProvider.component(context)
+                            } else {
+                                PrayerWidgetProvider.component(context)
+                            }
                             AppWidgetManager.getInstance(context).requestPinAppWidget(
-                                PrayerWidgetProvider.component(context),
+                                provider,
                                 null,
                                 null,
                             )
@@ -312,11 +348,21 @@ fun PrayersScreen(
     }
 }
 
+private val ArefRuqaaFontFamily = FontFamily(
+    Font(R.font.aref_ruqaa, FontWeight.Normal),
+    Font(R.font.aref_ruqaa_bold, FontWeight.Bold),
+)
+
 @Composable
 private fun PrayerWidgetPreviewCard(
     moonBitmap: androidx.compose.ui.graphics.ImageBitmap,
     hijriDate: String,
+    hijriArabicDate: String,
     gregorianDate: String,
+    gregorianShortDate: String,
+    prayerProgress: Float,
+    compactMode: Boolean,
+    onCompactModeChange: (Boolean) -> Unit,
     schedule: DailyPrayerSchedule,
     today: LocalDate,
     nextPrayer: PrayerName?,
@@ -327,75 +373,341 @@ private fun PrayerWidgetPreviewCard(
     onPinWidget: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = !compactMode,
+                onClick = { onCompactModeChange(false) },
+                label = { Text(stringResource(R.string.prayer_widget_style_standard)) },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("prayer_widget_style_standard"),
+            )
+            FilterChip(
+                selected = compactMode,
+                onClick = { onCompactModeChange(true) },
+                label = { Text(stringResource(R.string.prayer_widget_style_compact)) },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("prayer_widget_style_compact"),
+            )
+        }
+
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val tertiaryColor = MaterialTheme.colorScheme.tertiary
+        val outlineColor = MaterialTheme.colorScheme.outlineVariant
+        val minorColor = MaterialTheme.colorScheme.onSurfaceVariant
+
         // Matches the home-screen widget formatting (surfaceContainerHigh rounded card + theme roles).
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(
-                        bitmap = moonBitmap,
-                        contentDescription = "Current moon phase",
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = hijriDate,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = gregorianDate.uppercase(Locale.getDefault()),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    PrayerName.entries.forEach { prayer ->
-                        val active = prayer == nextPrayer
-                        val timeFormatter = if (use24h) format24 else DateTimeFormatter.ofPattern("h:mm", Locale.ENGLISH)
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+            AnimatedContent(
+                targetState = compactMode,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + scaleIn(initialScale = 0.98f, animationSpec = tween(220)))
+                        .togetherWith(fadeOut(tween(150)))
+                },
+                label = "prayerWidgetPreviewMode",
+            ) { isCompact ->
+                if (isCompact) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .drawBehind {
+                                // Right radial accent glow behind the Arabic calligraphy
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            primaryColor.copy(alpha = 0.16f),
+                                            primaryColor.copy(alpha = 0.04f),
+                                            Color.Transparent,
+                                        ),
+                                        center = Offset(size.width * 0.78f, size.height * 0.28f),
+                                        radius = size.width * 0.42f,
+                                    ),
+                                    center = Offset(size.width * 0.78f, size.height * 0.28f),
+                                    radius = size.width * 0.42f,
+                                )
+                                // Left secondary glow behind moon + date pill
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            tertiaryColor.copy(alpha = 0.11f),
+                                            Color.Transparent,
+                                        ),
+                                        center = Offset(size.width * 0.14f, size.height * 0.24f),
+                                        radius = size.width * 0.28f,
+                                    ),
+                                    center = Offset(size.width * 0.14f, size.height * 0.24f),
+                                    radius = size.width * 0.28f,
+                                )
+                                // Subtle 8-pointed Rub el Hizb geometric star watermark
+                                val starHalf = size.height * 0.42f
+                                val starCenter = Offset(size.width * 0.88f, size.height * 0.36f)
+                                val topLeft = Offset(starCenter.x - starHalf, starCenter.y - starHalf)
+                                val boxSize = Size(starHalf * 2f, starHalf * 2f)
+                                val corner = CornerRadius(starHalf * 0.16f, starHalf * 0.16f)
+                                val stroke = Stroke(width = 1.5.dp.toPx())
+                                drawRoundRect(
+                                    color = primaryColor.copy(alpha = 0.09f),
+                                    topLeft = topLeft,
+                                    size = boxSize,
+                                    cornerRadius = corner,
+                                    style = stroke,
+                                )
+                                rotate(45f, pivot = starCenter) {
+                                    drawRoundRect(
+                                        color = primaryColor.copy(alpha = 0.09f),
+                                        topLeft = topLeft,
+                                        size = boxSize,
+                                        cornerRadius = corner,
+                                        style = stroke,
+                                    )
+                                }
+                                // Outer hairline frame
+                                drawRoundRect(
+                                    color = outlineColor.copy(alpha = 0.45f),
+                                    topLeft = Offset(0.5.dp.toPx(), 0.5.dp.toPx()),
+                                    size = Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()),
+                                    cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
+                                    style = Stroke(width = 1.dp.toPx()),
+                                )
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = prayer.displayLabel(today),
-                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            Surface(
+                                color = primaryColor.copy(alpha = 0.12f),
+                                shape = CircleShape,
+                                modifier = Modifier.border(
+                                    width = 1.dp,
+                                    color = primaryColor.copy(alpha = 0.24f),
+                                    shape = CircleShape,
                                 ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Image(
+                                        bitmap = moonBitmap,
+                                        contentDescription = "Current moon phase",
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = gregorianShortDate,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = hijriArabicDate,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontFamily = ArefRuqaaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 20.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(
+                                    textDirection = TextDirection.Rtl,
+                                    fontSynthesis = FontSynthesis.None,
+                                    shadow = Shadow(
+                                        color = primaryColor.copy(alpha = 0.35f),
+                                        offset = Offset(0f, 1.5f),
+                                        blurRadius = 3f,
+                                    ),
+                                ),
+                                modifier = Modifier.weight(1f),
                             )
-                            Spacer(Modifier.height(4.dp))
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+
+                        // Solar prayer-day progress horizon bar
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp),
+                        ) {
+                            val cy = size.height / 2f
+                            val padX = size.height / 2f
+                            val startX = padX
+                            val endX = (size.width - padX).coerceAtLeast(startX + 1f)
+                            val span = endX - startX
+                            drawLine(
+                                color = outlineColor.copy(alpha = 0.42f),
+                                start = Offset(startX, cy),
+                                end = Offset(endX, cy),
+                                strokeWidth = 2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                            for (anchor in floatArrayOf(0.10f, 0.30f, 0.50f, 0.70f, 0.90f)) {
+                                drawCircle(
+                                    color = minorColor.copy(alpha = 0.45f),
+                                    radius = 1.6.dp.toPx(),
+                                    center = Offset(startX + span * anchor, cy),
+                                )
+                            }
+                            val dotX = startX + span * prayerProgress.coerceIn(0f, 1f)
+                            if (dotX > startX + 1f) {
+                                drawLine(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(tertiaryColor.copy(alpha = 0.75f), primaryColor),
+                                        startX = startX,
+                                        endX = dotX,
+                                    ),
+                                    start = Offset(startX, cy),
+                                    end = Offset(dotX, cy),
+                                    strokeWidth = 2.4.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                            drawCircle(
+                                color = primaryColor.copy(alpha = 0.30f),
+                                radius = 4.dp.toPx(),
+                                center = Offset(dotX, cy),
+                            )
+                            drawCircle(
+                                color = primaryColor,
+                                radius = 2.3.dp.toPx(),
+                                center = Offset(dotX, cy),
+                            )
+                        }
+
+                        Spacer(Modifier.height(4.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            PrayerName.entries.forEach { prayer ->
+                                val active = prayer == nextPrayer
+                                val timeFormatter = format24
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .then(
+                                            if (active) {
+                                                Modifier
+                                                    .background(primaryColor.copy(alpha = 0.14f))
+                                                    .border(
+                                                        1.dp,
+                                                        primaryColor.copy(alpha = 0.30f),
+                                                        RoundedCornerShape(10.dp),
+                                                    )
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .padding(vertical = 3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = prayer.displayLabel(today),
+                                        color = if (active) primaryColor else minorColor,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = timeFormatter.format(schedule.timeFor(prayer)),
+                                        color = if (active) primaryColor else MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Image(
+                                bitmap = moonBitmap,
+                                contentDescription = "Current moon phase",
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = timeFormatter.format(schedule.timeFor(prayer)),
-                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                fontSize = 15.sp,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                text = hijriDate,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 maxLines = 1,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = gregorianDate.uppercase(Locale.getDefault()),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                            )
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            PrayerName.entries.forEach { prayer ->
+                                val active = prayer == nextPrayer
+                                val timeFormatter = format24
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = prayer.displayLabel(today),
+                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = timeFormatter.format(schedule.timeFor(prayer)),
+                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 15.sp,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -917,8 +1229,8 @@ private fun prayerIcon(prayer: PrayerName): ImageVector = when (prayer) {
     PrayerName.ISHA -> Icons.Outlined.NightsStay
 }
 
-private fun formatLocalTime(time: LocalTime, use24h: Boolean): String =
-    (if (use24h) format24 else format12).format(time)
+private fun formatLocalTime(time: LocalTime, @Suppress("UNUSED_PARAMETER") use24h: Boolean): String =
+    format24.format(time)
 
 private fun formatCountdown(duration: Duration): String {
     val totalMinutes = (duration.seconds.coerceAtLeast(0L) + 59L) / 60L

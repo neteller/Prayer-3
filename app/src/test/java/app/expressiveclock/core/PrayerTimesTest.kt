@@ -57,6 +57,32 @@ class PrayerTimesTest {
     }
 
     @Test
+    fun arabicHijriAndShortGregorianFormatCorrectly() {
+        val sunday = LocalDate.of(2026, 12, 20)
+        assertEquals("Dec 20", MuslimWorldLeagueCalculator.gregorianShortText(sunday))
+        val arabicHijri = MuslimWorldLeagueCalculator.hijriDateArabicText(sunday)
+        assertTrue("Arabic Hijri date should contain Western year 1448: $arabicHijri", arabicHijri.contains("1448"))
+        assertTrue("Arabic Hijri date should not contain Arabic-Indic digits: $arabicHijri", arabicHijri.none { it in '\u0660'..'\u0669' })
+        assertTrue("Arabic Hijri date should contain voweled Sunday الأَحَد: $arabicHijri", arabicHijri.contains("الأَحَد"))
+        assertTrue("Arabic Hijri date should contain Arabic letters: $arabicHijri", arabicHijri.any { it in '\u0600'..'\u06FF' })
+    }
+
+    @Test
+    fun dailyPrayerProgressTracksPrayersBetweenAnchors() {
+        val location = PrayerLocation("Algiers", "Algeria", 36.7538, 3.0588, "Africa/Algiers")
+        val date = LocalDate.of(2026, 12, 20)
+        val schedule = MuslimWorldLeagueCalculator.calculate(date, location.latitude, location.longitude, location.zone())
+
+        val atFajr = MuslimWorldLeagueCalculator.dailyPrayerProgress(schedule.zonedTimeFor(PrayerName.FAJR), schedule)
+        val atAsr = MuslimWorldLeagueCalculator.dailyPrayerProgress(schedule.zonedTimeFor(PrayerName.ASR), schedule)
+        val atIsha = MuslimWorldLeagueCalculator.dailyPrayerProgress(schedule.zonedTimeFor(PrayerName.ISHA), schedule)
+
+        assertEquals(0.10f, atFajr, 0.01f)
+        assertEquals(0.50f, atAsr, 0.01f)
+        assertEquals(0.90f, atIsha, 0.01f)
+    }
+
+    @Test
     fun nextPrayerRollsOverToNextDayFajrAfterIsha() {
         val location = PrayerLocation("Algiers", "Algeria", 36.7538, 3.0588, "Africa/Algiers")
         val lateNight = ZonedDateTime.of(2026, 12, 18, 23, 30, 0, 0, location.zone())

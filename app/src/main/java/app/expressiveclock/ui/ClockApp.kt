@@ -148,12 +148,15 @@ enum class Tab(val label: String, val icon: ImageVector, val key: String) {
 fun ClockApp(
     startTab: String? = null,
     startRequestId: Long = 0L,
+    openUpdatesRequestId: Long = 0L,
     coldStart: Boolean = true,
     vm: ClockViewModel = viewModel(),
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val isSettingsLoaded by vm.isSettingsLoaded.collectAsStateWithLifecycle()
     val cities by vm.cities.collectAsStateWithLifecycle()
+    val updateState by vm.updateState.collectAsStateWithLifecycle()
+    val postUpdateBannerVersion by vm.postUpdateBannerVersion.collectAsStateWithLifecycle()
     val windowSizeInfo = rememberAppWindowSizeInfo()
 
     val worldGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -293,12 +296,28 @@ fun ClockApp(
             }
         }
 
+        var openUpdatesPage by rememberSaveable { mutableStateOf(false) }
+        var handledOpenUpdatesRequest by rememberSaveable { mutableStateOf(0L) }
+        LaunchedEffect(openUpdatesRequestId) {
+            if (openUpdatesRequestId > 0L && openUpdatesRequestId != handledOpenUpdatesRequest) {
+                handledOpenUpdatesRequest = openUpdatesRequestId
+                openUpdatesPage = true
+                openSettings()
+            }
+        }
         PredictiveBackCardHandler(settingsBackCard, enabled = showSettings) {
             showSettings = false
+            openUpdatesPage = false
             settingsProgress.snapTo(0f)
         }
         val alarmConfirmations = remember(scope) { AlarmConfirmationPresenter(scope) }
         val snackbar = alarmConfirmations.hostState
+        LaunchedEffect(postUpdateBannerVersion, showSettings) {
+            val upgradedVersion = postUpdateBannerVersion
+            if (upgradedVersion != null && !showSettings) {
+                alarmConfirmations.show("Application mise à jour vers v$upgradedVersion")
+            }
+        }
         fun confirmAlarm(saved: Alarm) {
             if (!saved.enabled) return
             val now = java.time.ZonedDateTime.now()
@@ -752,11 +771,26 @@ fun ClockApp(
                     SettingsScreen(
                         settings = settings,
                         onChange = vm::updateSettings,
-                        onBack = ::closeSettings,
+                        onBack = {
+                            openUpdatesPage = false
+                            closeSettings()
+                        },
                         onReopenOnboarding = {
+                            openUpdatesPage = false
                             closeSettings()
                             vm.updateSettings { it.copy(hasCompletedInitialSetup = false) }
                         },
+                        openUpdatesInitially = openUpdatesPage,
+                        updateState = updateState,
+                        postUpdateVersion = postUpdateBannerVersion,
+                        onDismissPostUpdate = vm::dismissPostUpdateBanner,
+                        onCheckForUpdates = { vm.checkForUpdates(manual = true) },
+                        onDownloadAndInstallUpdate = { vm.downloadAndInstallUpdate() },
+                        onCancelUpdateDownload = vm::cancelUpdateDownload,
+                        onRetryUpdateInstall = vm::retryPendingInstall,
+                        onToggleAutoCheckUpdates = vm::setAutoCheckUpdates,
+                        onSaveUpdateRepo = vm::setUpdateRepo,
+                        onInstallPermissionResume = vm::onInstallPermissionResume,
                     )
                 }
             }

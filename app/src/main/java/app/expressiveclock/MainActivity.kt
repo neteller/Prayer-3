@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
      */
     private var startTab by mutableStateOf<String?>(null)
     private var navigationRequestId by mutableLongStateOf(0L)
+    private var openUpdatesRequestId by mutableLongStateOf(0L)
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -48,6 +49,10 @@ class MainActivity : ComponentActivity() {
         applyClockOrientationPolicy()
         startTab = intent?.getStringExtra(Notifications.EXTRA_TAB)
         navigationRequestId = savedInstanceState?.getLong("navigationRequestId") ?: 0L
+        openUpdatesRequestId = savedInstanceState?.getLong("openUpdatesRequestId") ?: 0L
+        if (intent?.getBooleanExtra(Notifications.EXTRA_OPEN_UPDATES, false) == true) {
+            openUpdatesRequestId++
+        }
         val coldStart = savedInstanceState == null
         // Android normally backgrounds a launcher-root activity on Back. End this
         // visit so reopening after Back applies the configured startup destination.
@@ -55,7 +60,14 @@ class MainActivity : ComponentActivity() {
             override fun handleOnBackPressed() = finish()
         })
         // ClockTheme applies system-bar icon contrast once the effective theme is known.
-        setContent { ClockApp(startTab = startTab, startRequestId = navigationRequestId, coldStart = coldStart) }
+        setContent {
+            ClockApp(
+                startTab = startTab,
+                startRequestId = navigationRequestId,
+                openUpdatesRequestId = openUpdatesRequestId,
+                coldStart = coldStart,
+            )
+        }
     }
 
     override fun onPostResume() {
@@ -67,6 +79,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         setIntent(intent)
+        if (intent.getBooleanExtra(Notifications.EXTRA_OPEN_UPDATES, false)) {
+            openUpdatesRequestId++
+            return
+        }
         // The launcher can bring the existing task forward without asking it to navigate.
         startTab = intent.getStringExtra(Notifications.EXTRA_TAB) ?: return
         navigationRequestId++
@@ -75,6 +91,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putLong("navigationRequestId", navigationRequestId)
+        outState.putLong("openUpdatesRequestId", openUpdatesRequestId)
     }
 
     companion object {

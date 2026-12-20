@@ -88,7 +88,6 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private val timeFormat24 = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
-        private val timeFormat12 = DateTimeFormatter.ofPattern("h:mm", Locale.ENGLISH)
 
         fun component(context: Context) = ComponentName(context, PrayerWidgetProvider::class.java)
 
@@ -238,7 +237,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             views.setTextViewTextSize(R.id.prayer_hijri_date, TypedValue.COMPLEX_UNIT_PX, headerSizePx)
             views.setTextViewTextSize(R.id.prayer_gregorian_date, TypedValue.COMPLEX_UNIT_PX, gregorianSizePx)
 
-            val formatter = if (use24Hour) timeFormat24 else timeFormat12
+            val formatter = timeFormat24
             val mapping = listOf(
                 Triple(PrayerName.FAJR, R.id.prayer_label_fajr, R.id.prayer_time_fajr),
                 Triple(PrayerName.DHUHR, R.id.prayer_label_dhuhr, R.id.prayer_time_dhuhr),

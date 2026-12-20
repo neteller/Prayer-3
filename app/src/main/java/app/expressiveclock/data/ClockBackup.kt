@@ -77,8 +77,18 @@ internal object ClockBackupCodec {
         val rawSettings = root.getJSONObject("settings")
         val defaults = settingsPreferences(ClockSettings(timers = TimerSettings(soundUri = SILENT)))
         val preferences = mutablePreferencesOf()
+        val optionalKeys = setOf(
+            "timerSound",
+            "stopwatchShowHours",
+            timerPresetIdsKey.name,
+            "updateRepo",
+            "updateAutoCheck",
+            "updateLastCheckMillis",
+            "updateNotifiedTag",
+            "updateLastSeenVersionCode",
+        )
         defaults.asMap().forEach { (key, example) ->
-            val optionalKey = key.name == "timerSound" || key.name == "stopwatchShowHours" || key == timerPresetIdsKey
+            val optionalKey = key.name in optionalKeys
             if (optionalKey && !rawSettings.has(key.name)) return@forEach
             val value = rawSettings.get(key.name)
             when (example) {
@@ -94,6 +104,11 @@ internal object ClockBackupCodec {
                     require(value is Int)
                     preferences[androidx.datastore.preferences.core.intPreferencesKey(key.name)] = value
                 }
+                is Long -> {
+                    require(value is Int || value is Long)
+                    preferences[androidx.datastore.preferences.core.longPreferencesKey(key.name)] =
+                        (value as Number).toLong()
+                }
                 is Float -> {
                     require(value is Number && value.toFloat().isFinite())
                     preferences[androidx.datastore.preferences.core.floatPreferencesKey(key.name)] = value.toFloat()
@@ -102,7 +117,7 @@ internal object ClockBackupCodec {
         }
         val settings = preferences.toSettings()
         val canonical = settingsPreferences(settings).asMap().filterKeys {
-            (it != timerPresetIdsKey && it.name != "stopwatchShowHours") || rawSettings.has(it.name)
+            it.name !in optionalKeys || rawSettings.has(it.name)
         }
         require(canonical == preferences.asMap()) { "Invalid clock settings." }
 

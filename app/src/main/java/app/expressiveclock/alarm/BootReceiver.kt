@@ -48,6 +48,7 @@ class BootReceiver : BroadcastReceiver() {
         app.expressiveclock.prayer.PrayerScheduler.scheduleAll(context, store.prayerSettingsNow())
         app.expressiveclock.calendar.CalendarReminderScheduler.scheduleAll(context, store.calendarEventsNow())
         app.expressiveclock.widget.PrayerWidgetProvider.refreshAll(context)
+        app.expressiveclock.widget.PrayerCompactWidgetProvider.refreshAll(context)
         // A reboot resets elapsedRealtime, so any stored deadline is meaningless. Rebuild the
         // timer's notification from what survived and let the store's own clamp decide.
         store.timerNow()?.let { TimerScheduler.sync(context, it) }

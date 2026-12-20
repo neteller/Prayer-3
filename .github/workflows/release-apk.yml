@@ -1,0 +1,163 @@
+name: Publish Android APK Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag (e.g. v0.1.29)"
+        required: true
+        type: string
+      release_notes:
+        description: "Optional changelog summary"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (for Android SDK tools)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK 36/37
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          elif [ -x "$(command -v sdkmanager || true)" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          else
+            TMP_DIR="$(mktemp -d)"
+            curl -sSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_DIR/cli.zip"
+            unzip -q "$TMP_DIR/cli.zip" -d "$TMP_DIR"
+            rm -rf "$SDK_ROOT/cmdline-tools/latest"
+            mv "$TMP_DIR/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf "$TMP_DIR"
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;36.0.0" "platforms;android-36"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;37.0.0" || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37.0" || "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37" || echo "android-37 package not found; relying on Gradle auto-download"
+
+      - name: Set up JDK 25 (for Gradle daemon)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Detect signing mode and prepare keystore
+        id: signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_ALIAS" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > release.keystore
+            {
+              echo "clockStoreFile=release.keystore"
+              echo "clockStorePassword=$RELEASE_STORE_PASSWORD"
+              echo "clockKeyAlias=$RELEASE_KEY_ALIAS"
+              echo "clockKeyPassword=$RELEASE_KEY_PASSWORD"
+            } > keystore.properties
+          else
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            if [ -f debug.keystore.base64 ]; then
+              tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+            else
+              echo "debug.keystore.base64 not found; debug release builds must use the same keystore as installed APKs." >&2
+              exit 1
+            fi
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: |
+          chmod +x ./gradlew
+          if [ "${{ steps.signing.outputs.mode }}" = "release" ]; then
+            ./gradlew assembleRelease --no-daemon --stacktrace
+          else
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          fi
+
+      - name: Package APK and compute SHA-256
+        id: pkg
+        run: |
+          VERSION_CODE="$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')"
+          VERSION_NAME="$(grep -E 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          TAG="${{ github.event.inputs.tag_name || github.ref_name }}"
+
+          mkdir -p release-assets
+          if [ "${{ steps.signing.outputs.mode }}" = "release" ]; then
+            APK_SRC="app/build/outputs/apk/release/app-release.apk"
+            APK_NAME="ExpressiveClock-${TAG}-release.apk"
+          else
+            APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+            APK_NAME="ExpressiveClock-${TAG}-debug.apk"
+          fi
+
+          cp "$APK_SRC" "release-assets/$APK_NAME"
+          (cd release-assets && sha256sum "$APK_NAME" > "${APK_NAME}.sha256")
+          SHA256="$(awk '{print $1}' "release-assets/${APK_NAME}.sha256")"
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Expressive Clock ${TAG}"
+            echo ""
+            if [ -n "${{ github.event.inputs.release_notes }}" ]; then
+              echo "${{ github.event.inputs.release_notes }}"
+              echo ""
+            fi
+            echo "versionCode: ${VERSION_CODE}"
+            echo "versionName: ${VERSION_NAME}"
+            echo "SHA-256: ${SHA256}"
+          } > release-notes.md
+
+      - name: Cleanup temporary signing files
+        if: always()
+        run: rm -f release.keystore keystore.properties
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          name: Expressive Clock ${{ steps.pkg.outputs.tag }}
+          body_path: release-notes.md
+          generate_release_notes: true
+          files: |
+            release-assets/${{ steps.pkg.outputs.apk_name }}
+            release-assets/${{ steps.pkg.outputs.apk_name }}.sha256

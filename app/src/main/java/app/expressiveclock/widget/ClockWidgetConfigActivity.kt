@@ -8,15 +8,17 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import app.expressiveclock.core.PrayerSettings
 import app.expressiveclock.data.ClockSettings
 import app.expressiveclock.data.ClockStore
+import app.expressiveclock.data.DigitalBackground
 import app.expressiveclock.data.WidgetConfig
 import app.expressiveclock.data.WidgetType
 import app.expressiveclock.ui.theme.ClockTheme
 import kotlinx.coroutines.launch
 
 /**
- * The editor that appears when a clock widget is placed, and again when it is reconfigured.
+ * The editor that appears when a clock or prayer widget is placed, and again when it is reconfigured.
  *
  * ## The contract, which is unforgiving
  *
@@ -62,30 +64,46 @@ class ClockWidgetConfigActivity : ComponentActivity() {
         val provider = manager.getAppWidgetInfo(appWidgetId)?.provider
         val isDigital = provider == DigitalClockWidgetProvider.component(this)
         val isAnalog = provider == ClockWidgetProvider.component(this)
+        val isPrayerCompact = provider == PrayerCompactWidgetProvider.component(this)
 
-        if (!isDigital && !isAnalog) {
+        if (!isDigital && !isAnalog && !isPrayerCompact) {
             finish()
             return
         }
 
         val store = ClockStore(applicationContext)
-        val defaultType = if (isDigital) WidgetType.DIGITAL else WidgetType.ANALOG
+        val defaultType = if (isDigital || isPrayerCompact) WidgetType.DIGITAL else WidgetType.ANALOG
 
         lifecycleScope.launch {
             val savedConfig = store.widgetConfigNow(appWidgetId)
-            val initialConfig = savedConfig ?: WidgetConfig(type = defaultType)
+            val initialConfig = savedConfig ?: WidgetConfig(
+                type = defaultType,
+                digitalBackground = DigitalBackground.FILLED,
+            )
 
             setContent {
                 val settings by store.settings.collectAsStateWithLifecycle(initialValue = ClockSettings())
+                val prayerSettings by store.prayerSettings.collectAsStateWithLifecycle(initialValue = PrayerSettings())
 
                 ClockTheme(settings.theme) {
-                    WidgetConfigScreen(
-                        initial = initialConfig,
-                        settings = settings,
-                        isNew = savedConfig == null,
-                        onCancel = { finish() },
-                        onSave = { config -> commit(appWidgetId, config) },
-                    )
+                    if (isPrayerCompact) {
+                        PrayerCompactWidgetConfigScreen(
+                            initial = initialConfig,
+                            settings = settings,
+                            prayerSettings = prayerSettings,
+                            isNew = savedConfig == null,
+                            onCancel = { finish() },
+                            onSave = { config -> commitPrayerCompact(appWidgetId, config) },
+                        )
+                    } else {
+                        WidgetConfigScreen(
+                            initial = initialConfig,
+                            settings = settings,
+                            isNew = savedConfig == null,
+                            onCancel = { finish() },
+                            onSave = { config -> commit(appWidgetId, config) },
+                        )
+                    }
                 }
             }
         }
@@ -101,6 +119,20 @@ class ClockWidgetConfigActivity : ComponentActivity() {
             } else {
                 ClockWidgetRenderer.update(applicationContext, manager, appWidgetId)
             }
+            setResult(
+                RESULT_OK,
+                Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
+            )
+            finish()
+        }
+    }
+
+    private fun commitPrayerCompact(appWidgetId: Int, config: WidgetConfig) {
+        lifecycleScope.launch {
+            val store = ClockStore(applicationContext)
+            store.putWidgetConfig(appWidgetId, config)
+            val manager = AppWidgetManager.getInstance(applicationContext)
+            PrayerCompactWidgetProvider.updateWidget(applicationContext, manager, appWidgetId, store)
             setResult(
                 RESULT_OK,
                 Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),

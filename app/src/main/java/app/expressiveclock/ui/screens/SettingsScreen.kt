@@ -147,13 +147,7 @@ import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Timer
 import android.util.Log
-import com.google.android.play.core.appupdate.AppUpdateInfo
-import com.google.android.play.core.appupdate.AppUpdateManager
-import com.google.android.play.core.appupdate.AppUpdateManagerFactory
-import com.google.android.play.core.install.InstallStateUpdatedListener
-import com.google.android.play.core.install.model.AppUpdateType
-import com.google.android.play.core.install.model.InstallStatus
-import com.google.android.play.core.install.model.UpdateAvailability
+import app.expressiveclock.update.UpdateUiState
 import app.expressiveclock.ui.theme.Palette
 import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material.icons.outlined.Snooze
@@ -235,15 +229,32 @@ fun SettingsScreen(
     onChange: ((ClockSettings) -> ClockSettings) -> Unit,
     onBack: () -> Unit,
     onReopenOnboarding: () -> Unit = {},
+    openUpdatesInitially: Boolean = false,
+    updateState: UpdateUiState = UpdateUiState.Idle,
+    postUpdateVersion: String? = null,
+    onDismissPostUpdate: () -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadAndInstallUpdate: () -> Unit = {},
+    onCancelUpdateDownload: () -> Unit = {},
+    onRetryUpdateInstall: () -> Unit = {},
+    onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
+    onSaveUpdateRepo: (String) -> Boolean = { false },
+    onInstallPermissionResume: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var picker by remember { mutableStateOf<SettingsPicker?>(null) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
     var showAccessibilityPromptDialog by remember { mutableStateOf(false) }
-    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var page by rememberSaveable {
+        mutableStateOf<SettingsPage?>(if (openUpdatesInitially) SettingsPage.ABOUT_SUPPORT else null)
+    }
+    LaunchedEffect(openUpdatesInitially) {
+        if (openUpdatesInitially) page = SettingsPage.ABOUT_SUPPORT
+    }
     var isAccConnected by remember(context) { mutableStateOf(checkAccessibilityGranted(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         isAccConnected = checkAccessibilityGranted(context)
+        onInstallPermissionResume()
     }
     val pageState = remember { SeekableTransitionState(page) }
     val pageTransition = rememberTransition(pageState, label = "settingsPage")
@@ -252,56 +263,6 @@ fun SettingsScreen(
     PredictiveBackCardHandler(backCard, enabled = page != null) { animated ->
         if (animated) pageState.snapTo(null)
         page = null
-    }
-
-    val appUpdateManager = remember(context) { AppUpdateManagerFactory.create(context) }
-    var isCheckingUpdates by remember { mutableStateOf(false) }
-
-    DisposableEffect(appUpdateManager) {
-        val listener = InstallStateUpdatedListener { state ->
-            if (state.installStatus() == InstallStatus.DOWNLOADED) {
-                Toast.makeText(context, "Update ready to install.", Toast.LENGTH_LONG).show()
-                appUpdateManager.completeUpdate()
-            }
-        }
-        appUpdateManager.registerListener(listener)
-        onDispose {
-            appUpdateManager.unregisterListener(listener)
-        }
-    }
-
-    fun checkForUpdates() {
-        isCheckingUpdates = true
-        appUpdateManager.appUpdateInfo.addOnSuccessListener { appUpdateInfo ->
-            isCheckingUpdates = false
-            if (appUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
-                && appUpdateInfo.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
-            ) {
-                val activity = context as? Activity
-                if (activity != null) {
-                    runCatching {
-                        appUpdateManager.startUpdateFlowForResult(
-                            appUpdateInfo,
-                            AppUpdateType.FLEXIBLE,
-                            activity,
-                            9001,
-                        )
-                    }.onFailure {
-                        Toast.makeText(context, "Couldn't check for updates.", Toast.LENGTH_SHORT).show()
-                    }
-                } else {
-                    Toast.makeText(context, "Couldn't check for updates.", Toast.LENGTH_SHORT).show()
-                }
-            } else if (appUpdateInfo.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
-                Toast.makeText(context, "An update is already in progress.", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(context, "You're up to date", Toast.LENGTH_SHORT).show()
-            }
-        }.addOnFailureListener { ex ->
-            isCheckingUpdates = false
-            Log.e("SettingsScreen", "Failed to check for updates", ex)
-            Toast.makeText(context, "Couldn't check for updates.", Toast.LENGTH_SHORT).show()
-        }
     }
 
     val timerSoundLauncher = rememberLauncherForActivityResult(
@@ -650,44 +611,26 @@ fun SettingsScreen(
                 BackupSettings()
             }
 
-            if (destination == SettingsPage.ABOUT_SUPPORT) SettingsCard(title = "About") {
-                SettingsNavigateRow(
-                    icon = Icons.Outlined.SystemUpdate,
-                    title = "Check for updates",
-                    subtitleContent = {
-                        AnimatedContent(
-                            targetState = if (isCheckingUpdates) "Checking for updates" else "Keep Expressive Clock up to date",
-                            transitionSpec = {
-                                (slideInVertically(
-                                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-                                    initialOffsetY = { height -> height / 2 },
-                                ) + fadeIn(tween(durationMillis = 200))) togetherWith
-                                    (slideOutVertically(
-                                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                                        targetOffsetY = { height -> -height / 2 },
-                                    ) + fadeOut(tween(durationMillis = 180)))
-                            },
-                            label = "updateSubtitleTransition",
-                        ) { targetText ->
-                            Text(
-                                text = targetText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                    },
-                    onClick = {
-                        if (!isCheckingUpdates) {
-                            checkForUpdates()
-                        }
-                    },
+            if (destination == SettingsPage.ABOUT_SUPPORT) {
+                AppUpdatesCard(
+                    updateSettings = settings.updates,
+                    updateState = updateState,
+                    postUpdateVersion = postUpdateVersion,
+                    onDismissPostUpdate = onDismissPostUpdate,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onDownloadAndInstall = onDownloadAndInstallUpdate,
+                    onCancelDownload = onCancelUpdateDownload,
+                    onRetryInstall = onRetryUpdateInstall,
+                    onToggleAutoCheck = onToggleAutoCheckUpdates,
+                    onSaveRepo = onSaveUpdateRepo,
                 )
-                SettingsDivider()
+            }
+
+            if (destination == SettingsPage.ABOUT_SUPPORT) SettingsCard(title = "About") {
                 SettingsNavigateRow(
                     icon = Icons.Outlined.PrivacyTip,
                     title = "Privacy",
-                    subtitle = "No accounts, no telemetry, no network",
+                    subtitle = stringResource(R.string.update_privacy_subtitle),
                     onClick = { picker = SettingsPicker.PRIVACY },
                 )
                 SettingsDivider()

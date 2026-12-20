@@ -2,8 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-      Nothing here reaches the network, and there is no INTERNET permission: everything the app
-      shows it computes locally from the platform's clock and tz database.
+      Network access is used exclusively by the optional GitHub Releases APK updater (HTTPS only)
+      when checking for and downloading signed app updates. Core clock, alarm, prayer, and calendar
+      features remain 100% offline.
 
       USE_EXACT_ALARM rather than a runtime prompt. It is install-granted, and it is granted
       specifically to apps whose *core function* is an alarm clock or calendar, which this one is.
@@ -11,6 +12,8 @@
       USE_EXACT_ALARM existed; above that the capped one is inert and the app never asks for
       anything.
     -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
@@ -202,6 +205,20 @@
 
         <receiver android:name=".calendar.CalendarReminderReceiver" android:exported="false" />
 
+        <receiver
+            android:name=".update.UpdateInstallReceiver"
+            android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_file_paths" />
+        </provider>
+
         <!--
           The clock widget. exported="false" is correct: every one of these broadcasts comes from
           system_server, and AMS short-circuits the export check for its own pid. The
@@ -262,6 +279,24 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/prayer_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PrayerCompactWidgetProvider"
+            android:label="@string/prayer_compact_widget_label"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_compact_widget_info" />
         </receiver>
 
         <!-- Receives the launcher's pin callback, which carries the new widget's id. -->

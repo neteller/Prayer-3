@@ -202,10 +202,18 @@ object DigitalClockWidgetRenderer {
         views.setViewVisibility(R.id.live_minutes, View.VISIBLE)
 
         // Move the same clock views between horizontal and stacked arrangements by selecting
-        // the matching layout; all positions use the original bitmap's size/baseline formulas.
-        var size = if (isStacked) h * (if (showDateView) .30f else .38f)
-            else h * (if (isCompact) .22f else .38f)
-        var dateSize = size * (if (isStacked) .28f else if (isCompact) .45f else .32f)
+        // the matching layout. For horizontal/compact cards (such as 2x1), size the clock and
+        // date generously to fill the full card while protecting glyph overhangs from clipping.
+        var size = when {
+            isStacked -> h * (if (showDateView) .30f else .38f)
+            showDateView -> h * (if (isCompact) .54f else .66f)
+            else -> h * (if (isCompact) .70f else .82f)
+        }
+        var dateSize = when {
+            isStacked -> size * .28f
+            isCompact -> size * .36f
+            else -> size * .32f
+        }
         timePaint.textSize = size
         // Reserve both advance width and ink overhang. A horizontal LinearLayout otherwise
         // measures its final clock against only the remaining width, clipping the last digit.
@@ -222,7 +230,8 @@ object DigitalClockWidgetRenderer {
         val pair = pairWidth(timePaint)
         val colon = inkWidth(":", timePaint)
         val minute = if (config.showSeconds && !isCompact) pair * 2f + colon else pair
-        val scale = DigitalTextFit.scale(w.toFloat(), pair, colon, minute, isStacked, gutter)
+        val fitWidth = if (isStacked) w.toFloat() else w.toFloat() * 0.94f
+        val scale = DigitalTextFit.scale(fitWidth, pair, colon, minute, isStacked, gutter)
         size *= scale
         dateSize *= scale
         timePaint.textSize = size
@@ -240,7 +249,27 @@ object DigitalClockWidgetRenderer {
                 calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
                 inkWidth(value, datePaint)
             }
-            dateSize *= ((w - 2 * gutter).coerceAtLeast(1f) / widest.coerceAtLeast(1f)).coerceAtMost(1f)
+            val dateMaxW = if (isStacked) w - 2 * gutter else w * 0.88f - 2 * gutter
+            dateSize *= (dateMaxW.coerceAtLeast(1f) / widest.coerceAtLeast(1f)).coerceAtMost(1f)
+            datePaint.textSize = dateSize
+        }
+        if (!isStacked) {
+            val timeBounds = android.graphics.Rect().also { timePaint.getTextBounds("8", 0, 1, it) }
+            val dateBounds = android.graphics.Rect().also {
+                if (showDateView) datePaint.getTextBounds("DEC", 0, 3, it)
+            }
+            val gap = if (showDateView) (h * 0.06f).coerceAtLeast(4f * context.resources.displayMetrics.density) else 0f
+            val timeCapH = timeBounds.height().coerceAtLeast(1)
+            val dateCapH = if (showDateView) dateBounds.height().coerceAtLeast(1) else 0
+            val maxContentH = h * 0.82f
+            val stackH = timeCapH + gap + dateCapH
+            if (stackH > maxContentH) {
+                val vScale = (maxContentH - gap).coerceAtLeast(1f) / (timeCapH + dateCapH).coerceAtLeast(1)
+                size *= vScale
+                dateSize *= vScale
+                timePaint.textSize = size
+                datePaint.textSize = dateSize
+            }
         }
         fun style(id: Int, sizePx: Float, color: Int) {
             views.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_PX, sizePx)
@@ -262,9 +291,21 @@ object DigitalClockWidgetRenderer {
             top(R.id.live_minute_slot, cy + size * .75f, timePaint)
             top(R.id.live_date_slot, cy + size * 1.18f, datePaint)
         } else {
-            val baseline = if (showDateView) cy - size * .10f else cy + size * .32f
-            top(R.id.live_row_slot, baseline, timePaint)
-            top(R.id.live_date_slot, baseline + size * .48f, datePaint)
+            val timeBounds = android.graphics.Rect().also { timePaint.getTextBounds("8", 0, 1, it) }
+            val timeCapH = timeBounds.height().toFloat().coerceAtLeast(1f)
+            if (showDateView) {
+                val dateBounds = android.graphics.Rect().also { datePaint.getTextBounds("DEC", 0, 3, it) }
+                val dateCapH = dateBounds.height().toFloat().coerceAtLeast(1f)
+                val gap = (h * 0.06f).coerceAtLeast(4f * context.resources.displayMetrics.density)
+                val blockTop = ((h - (timeCapH + gap + dateCapH)) / 2f).coerceAtLeast(0f)
+                val timeBaseline = blockTop - timeBounds.top
+                val dateBaseline = blockTop + timeCapH + gap - dateBounds.top
+                top(R.id.live_row_slot, timeBaseline, timePaint)
+                top(R.id.live_date_slot, dateBaseline, datePaint)
+            } else {
+                val blockTop = ((h - timeCapH) / 2f).coerceAtLeast(0f)
+                top(R.id.live_row_slot, blockTop - timeBounds.top, timePaint)
+            }
         }
 
         return backgroundBitmap(config, colours, w, h)

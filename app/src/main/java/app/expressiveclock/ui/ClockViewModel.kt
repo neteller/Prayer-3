@@ -18,6 +18,7 @@ import app.expressiveclock.alarm.StopwatchActions
 import app.expressiveclock.alarm.TimerScheduler
 import app.expressiveclock.calendar.CalendarReminderScheduler
 import app.expressiveclock.prayer.PrayerScheduler
+import app.expressiveclock.widget.PrayerCompactWidgetProvider
 import app.expressiveclock.widget.PrayerWidgetProvider
 import app.expressiveclock.core.Alarm
 import app.expressiveclock.core.CalendarEvent
@@ -45,6 +46,22 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
+import app.expressiveclock.BuildConfig
+import app.expressiveclock.update.ApkVerificationResult
+import app.expressiveclock.update.AppUpdateInstaller
+import app.expressiveclock.update.AppUpdateRepository
+import app.expressiveclock.update.AppUpdateVerifier
+import app.expressiveclock.update.GitHubReleaseInfo
+import app.expressiveclock.update.InstallCallbackEvent
+import app.expressiveclock.update.UpdateInstallEvents
+import app.expressiveclock.update.UpdateUiState
+import app.expressiveclock.update.isReleaseNewer
+import app.expressiveclock.update.normalizeRepoSlug
+import java.io.File
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalTime
@@ -123,6 +140,16 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     private val _isSettingsLoaded = MutableStateFlow(false)
     val isSettingsLoaded: StateFlow<Boolean> = _isSettingsLoaded.asStateFlow()
 
+    private val updateRepository = AppUpdateRepository(app)
+    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
+
+    private val _postUpdateBannerVersion = MutableStateFlow<String?>(null)
+    val postUpdateBannerVersion: StateFlow<String?> = _postUpdateBannerVersion.asStateFlow()
+
+    private var updateDownloadJob: Job? = null
+    private var lastCheckedRelease: GitHubReleaseInfo? = null
+
     val homeZone: ZoneId = ZoneId.systemDefault()
 
     init {
@@ -131,15 +158,46 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
                 _isSettingsLoaded.value = true
             }
         }
+        viewModelScope.launch {
+            UpdateInstallEvents.events.collect { event ->
+                val activeRelease = lastCheckedRelease
+                when (event) {
+                    InstallCallbackEvent.Success -> {
+                        updateRepository.clearCachedUpdates()
+                        Notifications.hideUpdateAvailable(ctx)
+                        _updateState.value = UpdateUiState.Success(
+                            activeRelease?.versionName ?: BuildConfig.VERSION_NAME
+                        )
+                    }
+                    InstallCallbackEvent.Canceled -> {
+                        val current = _updateState.value
+                        _updateState.value = when {
+                            current is UpdateUiState.Installing -> UpdateUiState.Available(current.release)
+                            activeRelease != null -> UpdateUiState.Available(activeRelease)
+                            else -> UpdateUiState.Idle
+                        }
+                    }
+                    is InstallCallbackEvent.Failed -> {
+                        _updateState.value = UpdateUiState.Error(
+                            message = event.message,
+                            release = activeRelease,
+                        )
+                    }
+                }
+            }
+        }
         // The first run has never scheduled anything, and a reinstall wipes AlarmManager. Doing it
         // on launch is cheap and covers both without a separate first-run flag.
         viewModelScope.launch {
             Notifications.ensureChannels(ctx)
+            val currentSettings = store.settingsNow()
             AlarmScheduler.scheduleAll(ctx, store.alarmsNow())
-            HourlyChimeScheduler.sync(ctx, store.settingsNow())
+            HourlyChimeScheduler.sync(ctx, currentSettings)
             PrayerScheduler.scheduleAll(ctx, store.prayerSettingsNow())
             CalendarReminderScheduler.scheduleAll(ctx, store.calendarEventsNow())
             PrayerWidgetProvider.refreshAll(ctx)
+            PrayerCompactWidgetProvider.refreshAll(ctx)
+            handleAppVersionUpgradeAndAutoCheck(currentSettings)
         }
     }
 
@@ -178,6 +236,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (prayerWidgetStyleChanged) {
                 PrayerWidgetProvider.refreshAll(ctx)
+                PrayerCompactWidgetProvider.refreshAll(ctx)
             }
             if (backgroundIncrementChanged) TimerScheduler.refreshIncrementLabel(ctx, store)
         }
@@ -372,6 +431,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         val updated = store.updatePrayerSettings { it.copy(location = location) }
         PrayerScheduler.scheduleAll(ctx, updated)
         PrayerWidgetProvider.refreshAll(ctx)
+        PrayerCompactWidgetProvider.refreshAll(ctx)
     }
 
     fun updatePrayerConfig(prayer: PrayerName, transform: (PrayerConfig) -> PrayerConfig) = viewModelScope.launch {
@@ -381,11 +441,13 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         }
         PrayerScheduler.scheduleAll(ctx, updated)
         PrayerWidgetProvider.refreshAll(ctx)
+        PrayerCompactWidgetProvider.refreshAll(ctx)
     }
 
     fun updateHijriOffset(offset: Int) = viewModelScope.launch {
         val updated = store.updatePrayerSettings { it.copy(hijriDayOffset = offset.coerceIn(-2, 2)) }
         PrayerWidgetProvider.refreshAll(ctx)
+        PrayerCompactWidgetProvider.refreshAll(ctx)
         PrayerScheduler.scheduleAll(ctx, updated)
     }
 
@@ -407,6 +469,217 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         store.updateCalendarEvents { list -> list.filterNot { it.id == id } }
     }
 
+    /* ── App Updates (GitHub Releases) ──────────────────────────────────────────────────────── */
+
+    private suspend fun handleAppVersionUpgradeAndAutoCheck(currentSettings: ClockSettings) {
+        val currentVersionCode = BuildConfig.VERSION_CODE
+        val lastSeen = currentSettings.updates.lastSeenVersionCode
+        if (lastSeen == 0) {
+            store.update { it.copy(updates = it.updates.copy(lastSeenVersionCode = currentVersionCode)) }
+        } else if (currentVersionCode > lastSeen) {
+            updateRepository.clearCachedUpdates()
+            Notifications.hideUpdateAvailable(ctx)
+            _postUpdateBannerVersion.value = BuildConfig.VERSION_NAME
+            store.update {
+                it.copy(updates = it.updates.copy(lastSeenVersionCode = currentVersionCode, notifiedTag = ""))
+            }
+        }
+
+        val now = System.currentTimeMillis()
+        if (currentSettings.updates.autoCheck &&
+            now - currentSettings.updates.lastCheckMillis >= AUTO_UPDATE_CHECK_INTERVAL_MS
+        ) {
+            checkForUpdates(manual = false)
+        }
+    }
+
+    fun dismissPostUpdateBanner() {
+        _postUpdateBannerVersion.value = null
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        updateSettings { it.copy(updates = it.updates.copy(autoCheck = enabled)) }
+    }
+
+    fun setUpdateRepo(rawRepo: String): Boolean {
+        val normalized = normalizeRepoSlug(rawRepo) ?: return false
+        updateSettings {
+            it.copy(updates = it.updates.copy(repo = normalized, notifiedTag = "", lastCheckMillis = 0L))
+        }
+        return true
+    }
+
+    fun checkForUpdates(manual: Boolean = true) {
+        if (_updateState.value is UpdateUiState.Checking ||
+            _updateState.value is UpdateUiState.Downloading ||
+            _updateState.value is UpdateUiState.Verifying
+        ) return
+
+        viewModelScope.launch {
+            val currentSettings = store.settingsNow()
+            val repo = currentSettings.updates.repo
+            if (manual) _updateState.value = UpdateUiState.Checking
+
+            val result = updateRepository.fetchLatestRelease(repo, preferDebug = BuildConfig.DEBUG)
+            val now = System.currentTimeMillis()
+            result.onSuccess { release ->
+                lastCheckedRelease = release
+                val newer = isReleaseNewer(
+                    installedVersionName = BuildConfig.VERSION_NAME,
+                    installedVersionCode = BuildConfig.VERSION_CODE.toLong(),
+                    release = release,
+                )
+                if (newer) {
+                    _updateState.value = UpdateUiState.Available(release)
+                    val shouldNotify = manual || currentSettings.updates.notifiedTag != release.tagName
+                    if (shouldNotify) {
+                        Notifications.showUpdateAvailable(ctx, release)
+                    }
+                    store.update {
+                        it.copy(updates = it.updates.copy(lastCheckMillis = now, notifiedTag = release.tagName))
+                    }
+                } else {
+                    Notifications.hideUpdateAvailable(ctx)
+                    store.update { it.copy(updates = it.updates.copy(lastCheckMillis = now)) }
+                    if (manual || _updateState.value !is UpdateUiState.Success) {
+                        _updateState.value = UpdateUiState.UpToDate(now, release.tagName)
+                    }
+                }
+            }.onFailure { error ->
+                if (manual) {
+                    _updateState.value = UpdateUiState.Error(
+                        message = error.message ?: "Impossible de vérifier les mises à jour sur GitHub."
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(overrideRelease: GitHubReleaseInfo? = null) {
+        val release = overrideRelease ?: when (val s = _updateState.value) {
+            is UpdateUiState.Available -> s.release
+            is UpdateUiState.PermissionRequired -> s.release
+            is UpdateUiState.ReadyToInstall -> s.release
+            is UpdateUiState.Error -> s.release
+            else -> lastCheckedRelease
+        } ?: return
+
+        if (updateDownloadJob?.isActive == true) return
+        lastCheckedRelease = release
+
+        updateDownloadJob = viewModelScope.launch {
+            try {
+                _updateState.value = UpdateUiState.Downloading(
+                    release = release,
+                    progress = 0f,
+                    downloadedBytes = 0L,
+                    totalBytes = release.apkSizeBytes,
+                )
+
+                val downloadResult = updateRepository.downloadApk(release) { downloaded, total ->
+                    val fraction = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                    _updateState.value = UpdateUiState.Downloading(
+                        release = release,
+                        progress = fraction,
+                        downloadedBytes = downloaded,
+                        totalBytes = total,
+                    )
+                }
+
+                val apk = downloadResult.getOrElse { err ->
+                    if (err is CancellationException) throw err
+                    _updateState.value = UpdateUiState.Error(
+                        message = err.message ?: "Échec du téléchargement de la mise à jour.",
+                        release = release,
+                    )
+                    return@launch
+                }
+
+                _updateState.value = UpdateUiState.Verifying(release)
+                val verification = withContext(Dispatchers.IO) {
+                    AppUpdateVerifier.verify(ctx, apk.file, release, apk.sha256Hex)
+                }
+                if (verification is ApkVerificationResult.Invalid) {
+                    apk.file.delete()
+                    _updateState.value = UpdateUiState.Error(
+                        message = verification.reason,
+                        release = release,
+                    )
+                    return@launch
+                }
+
+                launchInstallForVerifiedApk(release, apk.file)
+            } catch (cancelled: CancellationException) {
+                _updateState.value = UpdateUiState.Available(release)
+                throw cancelled
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        val release = lastCheckedRelease
+        _updateState.value = if (release != null) UpdateUiState.Available(release) else UpdateUiState.Idle
+    }
+
+    fun retryPendingInstall() {
+        val current = _updateState.value
+        val (release, path) = when (current) {
+            is UpdateUiState.PermissionRequired -> current.release to current.apkPath
+            is UpdateUiState.ReadyToInstall -> current.release to current.apkPath
+            is UpdateUiState.Error -> {
+                val r = current.release ?: return
+                val p = current.retryInstallPath ?: run {
+                    downloadAndInstallUpdate(r)
+                    return
+                }
+                r to p
+            }
+            else -> return
+        }
+        val file = File(path)
+        if (!file.exists() || file.length() <= 0L) {
+            downloadAndInstallUpdate(release)
+            return
+        }
+        viewModelScope.launch {
+            launchInstallForVerifiedApk(release, file)
+        }
+    }
+
+    fun onInstallPermissionResume() {
+        val current = _updateState.value
+        if (current is UpdateUiState.PermissionRequired && AppUpdateInstaller.canInstallPackages(ctx)) {
+            val file = File(current.apkPath)
+            if (file.exists()) {
+                _updateState.value = UpdateUiState.ReadyToInstall(current.release, current.apkPath)
+            }
+        }
+    }
+
+    private suspend fun launchInstallForVerifiedApk(release: GitHubReleaseInfo, apkFile: File) {
+        if (!AppUpdateInstaller.canInstallPackages(ctx)) {
+            _updateState.value = UpdateUiState.PermissionRequired(release, apkFile.absolutePath)
+            return
+        }
+        _updateState.value = UpdateUiState.Installing(release)
+        val commitResult = withContext(Dispatchers.IO) {
+            AppUpdateInstaller.commitInstallSession(ctx, apkFile)
+        }
+        if (commitResult.isFailure) {
+            val fallbackResult = AppUpdateInstaller.launchSystemInstallerFallback(ctx, apkFile)
+            if (fallbackResult.isFailure) {
+                _updateState.value = UpdateUiState.Error(
+                    message = commitResult.exceptionOrNull()?.message
+                        ?: "Impossible de lancer l'installeur Android.",
+                    release = release,
+                    retryInstallPath = apkFile.absolutePath,
+                )
+            }
+        }
+    }
+
     /** Seeds the first-time alarm picker with a sensible tomorrow-morning one-shot. */
     fun blankAlarm(): Alarm = Alarm(
         id = 0L,
@@ -414,4 +687,8 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         label = "",
         days = emptySet<DayOfWeek>(),
     )
+
+    companion object {
+        private const val AUTO_UPDATE_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
+    }
 }

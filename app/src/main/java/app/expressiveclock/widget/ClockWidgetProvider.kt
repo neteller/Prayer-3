@@ -112,12 +112,13 @@ class ClockWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /** The ids of every widget this app currently has on a home screen across both providers. */
+        /** The ids of every widget this app currently has on a home screen across all configurable providers. */
         fun allPlacedWidgetIds(context: Context): IntArray {
             val manager = AppWidgetManager.getInstance(context)
             val analog = manager.getAppWidgetIds(component(context))
             val digital = manager.getAppWidgetIds(DigitalClockWidgetProvider.component(context))
-            return analog + digital
+            val prayerCompact = manager.getAppWidgetIds(PrayerCompactWidgetProvider.component(context))
+            return analog + digital + prayerCompact
         }
 
         fun placedIds(context: Context): IntArray =

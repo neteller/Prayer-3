@@ -21,6 +21,15 @@ data class ClockSettings(
     val stopwatchShowHours: Boolean = false,
     val hourlyChimeEnabled: Boolean = false,
     val lastPrimaryPage: DefaultStartupPage = DefaultStartupPage.ALARMS,
+    val updates: UpdateSettings = UpdateSettings(),
+)
+
+data class UpdateSettings(
+    val repo: String = app.expressiveclock.update.DEFAULT_UPDATE_REPO,
+    val autoCheck: Boolean = true,
+    val lastCheckMillis: Long = 0L,
+    val notifiedTag: String = "",
+    val lastSeenVersionCode: Int = 0,
 )
 
 data class AlarmSettings(

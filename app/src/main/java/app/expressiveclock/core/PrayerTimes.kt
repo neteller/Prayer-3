@@ -7,6 +7,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoField
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.acos
@@ -102,6 +103,32 @@ object MuslimWorldLeagueCalculator {
 
     private val hijriFormatter = DateTimeFormatter.ofPattern("EEE, MMMM d, yyyy", Locale.ENGLISH)
     private val gregorianFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)
+    private val gregorianShortFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
+
+    private val arabicWeekdays = mapOf(
+        DayOfWeek.MONDAY to "الإِثْنَيْن",
+        DayOfWeek.TUESDAY to "الثُّلَاثَاء",
+        DayOfWeek.WEDNESDAY to "الأَرْبِعَاء",
+        DayOfWeek.THURSDAY to "الخَمِيس",
+        DayOfWeek.FRIDAY to "الجُمُعَة",
+        DayOfWeek.SATURDAY to "السَّبْت",
+        DayOfWeek.SUNDAY to "الأَحَد",
+    )
+
+    private val arabicHijriMonths = listOf(
+        "مُحَرَّم",
+        "صَفَر",
+        "رَبِيع الأَوَّل",
+        "رَبِيع الثَّانِي",
+        "جُمَادَى الأُولَى",
+        "جُمَادَى الآخِرَة",
+        "رَجَب",
+        "شَعْبَان",
+        "رَمَضَان",
+        "شَوَّال",
+        "ذُو القَعْدَة",
+        "ذُو الحِجَّة",
+    )
 
     fun calculate(
         date: LocalDate,
@@ -187,7 +214,48 @@ object MuslimWorldLeagueCalculator {
         }.getOrElse { gregorianFormatter.format(adjusted) }
     }
 
+    fun hijriDateArabicText(date: LocalDate, offsetDays: Int = 0): String {
+        val adjusted = date.plusDays(offsetDays.toLong())
+        return runCatching {
+            val hijri = HijrahDate.from(adjusted)
+            val weekday = arabicWeekdays.getValue(date.dayOfWeek)
+            val day = hijri.get(ChronoField.DAY_OF_MONTH)
+            val month = arabicHijriMonths[(hijri.get(ChronoField.MONTH_OF_YEAR) - 1).coerceIn(0, 11)]
+            val year = hijri.get(ChronoField.YEAR)
+            "$weekday، $day $month $year"
+        }.getOrElse { gregorianShortFormatter.format(adjusted) }
+    }
+
     fun gregorianDateText(date: LocalDate): String = gregorianFormatter.format(date)
+
+    fun gregorianShortText(date: LocalDate): String = gregorianShortFormatter.format(date)
+
+    /**
+     * Normalized progress across the 5 daily prayer columns (`0.1` at Fajr, `0.3` at Dhuhr,
+     * `0.5` at Asr, `0.7` at Maghrib, `0.9` at Isha) so a horizontal horizon bar's indicator
+     * aligns directly with the 5 equal prayer columns.
+     */
+    fun dailyPrayerProgress(now: ZonedDateTime, schedule: DailyPrayerSchedule): Float {
+        val prayers = PrayerName.entries
+        val anchors = floatArrayOf(0.10f, 0.30f, 0.50f, 0.70f, 0.90f)
+        val times = prayers.map { schedule.zonedTimeFor(it).toEpochSecond().toDouble() }
+        val current = now.toEpochSecond().toDouble()
+        if (current <= times.first()) {
+            val preStart = times.first() - 3600.0 * 3.0
+            val frac = ((current - preStart) / (times.first() - preStart)).coerceIn(0.0, 1.0)
+            return (frac * anchors.first()).toFloat()
+        }
+        for (i in 0 until times.lastIndex) {
+            if (current <= times[i + 1]) {
+                val span = (times[i + 1] - times[i]).coerceAtLeast(1.0)
+                val frac = ((current - times[i]) / span).coerceIn(0.0, 1.0)
+                return (anchors[i] + frac * (anchors[i + 1] - anchors[i])).toFloat()
+            }
+        }
+        val postEnd = times.last() + 3600.0 * 2.0
+        val frac = ((current - times.last()) / (postEnd - times.last())).coerceIn(0.0, 1.0)
+        return (anchors.last() + frac * (1f - anchors.last())).toFloat()
+    }
 
     /** Returns lunar phase in `[0f, 1f)`: 0 = new, 0.25 = first quarter, 0.5 = full, 0.75 = last quarter. */
     fun moonPhaseFraction(date: LocalDate, offsetDays: Int = 0): Float {

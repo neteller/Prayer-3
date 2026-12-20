@@ -432,6 +432,15 @@ internal fun Preferences.toSettings() = ClockSettings(
     lastPrimaryPage = DefaultStartupPage.fromName(this[lastPrimaryPageKey])
         .takeUnless { it == DefaultStartupPage.LAST_USED } ?: DefaultStartupPage.ALARMS,
     hasCompletedInitialSetup = this[booleanPreferencesKey("hasCompletedInitialSetup")] ?: false,
+    updates = UpdateSettings(
+        repo = this[stringPreferencesKey("updateRepo")]
+            ?.takeIf { it.isNotBlank() }
+            ?: app.expressiveclock.update.DEFAULT_UPDATE_REPO,
+        autoCheck = this[booleanPreferencesKey("updateAutoCheck")] ?: true,
+        lastCheckMillis = this[longPreferencesKey("updateLastCheckMillis")] ?: 0L,
+        notifiedTag = this[stringPreferencesKey("updateNotifiedTag")].orEmpty(),
+        lastSeenVersionCode = this[intPreferencesKey("updateLastSeenVersionCode")] ?: 0,
+    ),
 )
 
 internal fun androidx.datastore.preferences.core.MutablePreferences.writeSettings(s: ClockSettings) {
@@ -482,6 +491,11 @@ internal fun androidx.datastore.preferences.core.MutablePreferences.writeSetting
     this[stringPreferencesKey("defaultStartupPage")] = s.defaultStartupPage.name
     this[lastPrimaryPageKey] = s.lastPrimaryPage.name
     this[booleanPreferencesKey("hasCompletedInitialSetup")] = s.hasCompletedInitialSetup
+    this[stringPreferencesKey("updateRepo")] = s.updates.repo
+    this[booleanPreferencesKey("updateAutoCheck")] = s.updates.autoCheck
+    this[longPreferencesKey("updateLastCheckMillis")] = s.updates.lastCheckMillis
+    this[stringPreferencesKey("updateNotifiedTag")] = s.updates.notifiedTag
+    this[intPreferencesKey("updateLastSeenVersionCode")] = s.updates.lastSeenVersionCode
 }
 
 /** Falls back rather than throwing: a preference file written by a newer build must not crash. */

@@ -49,11 +49,13 @@ object Notifications {
     const val CHANNEL_STOPWATCH = "stopwatch"
     const val CHANNEL_PRAYER = "prayer"
     const val CHANNEL_CALENDAR = "calendar"
+    const val CHANNEL_UPDATES = "updates"
 
     const val ID_RINGING = 1
     const val ID_TIMER = 2
     const val ID_STOPWATCH = 3
     const val ID_PRAYER = 4
+    const val ID_UPDATE = 5
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -94,6 +96,11 @@ object Notifications {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_CALENDAR, "Calendar", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Upcoming calendar event reminders"
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Notifications when a new APK release is available on GitHub"
             }
         )
     }
@@ -169,6 +176,40 @@ object Notifications {
     const val TAB_TIMERS = "timers"
     const val TAB_STOPWATCH = "stopwatch"
     const val EXTRA_TAB = "tab"
+    const val EXTRA_OPEN_UPDATES = "open_updates"
+
+    fun showUpdateAvailable(context: Context, release: app.expressiveclock.update.GitHubReleaseInfo) {
+        ensureChannels(context)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_UPDATES, true)
+        }
+        val contentPending = PendingIntent.getActivity(
+            context,
+            ID_UPDATE,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val firstLine = release.releaseNotes.lineSequence()
+            .map { it.trim().removePrefix("- ").removePrefix("* ").removePrefix("# ") }
+            .firstOrNull { it.isNotBlank() && !it.startsWith("SHA-256", ignoreCase = true) && !it.startsWith("versionCode", ignoreCase = true) }
+        val sizeText = app.expressiveclock.update.formatBytes(release.apkSizeBytes)
+        val body = if (!firstLine.isNullOrBlank()) "$sizeText · $firstLine" else "Nouvelle version complète ($sizeText) disponible sur GitHub."
+        val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_alarm)
+            .setContentTitle("Mise à jour disponible · ${release.versionName}")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setContentIntent(contentPending)
+            .addAction(0, "Mettre à jour maintenant", contentPending)
+            .build()
+        post(context, ID_UPDATE, notification)
+    }
+
+    fun hideUpdateAvailable(context: Context) {
+        NotificationManagerCompat.from(context).cancel(ID_UPDATE)
+    }
 
     fun openApp(context: Context, tab: String): PendingIntent = PendingIntent.getActivity(
         context,
