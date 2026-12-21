@@ -7,42 +7,37 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
-import android.text.format.DateFormat
 import android.util.SizeF
-import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
-import androidx.core.graphics.ColorUtils
 import app.expressiveclock.MainActivity
 import app.expressiveclock.R
 import app.expressiveclock.alarm.Notifications
-import app.expressiveclock.core.MuslimWorldLeagueCalculator
-import app.expressiveclock.core.PrayerName
-import app.expressiveclock.data.ClockSettings
+import app.expressiveclock.core.PrayerSettings
 import app.expressiveclock.data.ClockStore
 import app.expressiveclock.data.DigitalBackground
-import app.expressiveclock.data.HourFormat
 import app.expressiveclock.data.WidgetConfig
 import app.expressiveclock.data.WidgetType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.roundToInt
 
+/**
+ * Classic prayer times widget sharing per-widget configuration (colour source, palette, background,
+ * opacity, switches, colours, font family, font weight, and date/label/time font scales) with
+ * [PrayerCompactWidgetProvider].
+ */
 class PrayerWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         background(context) { store ->
             updateIds(context, manager, ids, store)
+            store.sweepWidgetConfigs(ClockWidgetProvider.allPlacedWidgetIds(context))
         }
     }
 
@@ -54,6 +49,18 @@ class PrayerWidgetProvider : AppWidgetProvider() {
     ) {
         background(context) { store ->
             updateIds(context, manager, intArrayOf(appWidgetId), store)
+        }
+    }
+
+    override fun onDeleted(context: Context, ids: IntArray) {
+        background(context) { it.deleteWidgetConfigs(ids) }
+    }
+
+    override fun onRestored(context: Context, oldIds: IntArray, newIds: IntArray) {
+        background(context) { store ->
+            store.remapWidgetConfigs(oldIds, newIds)
+            val manager = AppWidgetManager.getInstance(context)
+            updateIds(context, manager, newIds, store)
         }
     }
 
@@ -87,9 +94,10 @@ class PrayerWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private val timeFormat24 = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
-
         fun component(context: Context) = ComponentName(context, PrayerWidgetProvider::class.java)
+
+        fun placedIds(context: Context): IntArray =
+            AppWidgetManager.getInstance(context).getAppWidgetIds(component(context))
 
         fun refreshAll(context: Context) {
             val app = context.applicationContext
@@ -101,6 +109,15 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        suspend fun updateWidget(
+            context: Context,
+            manager: AppWidgetManager,
+            widgetId: Int,
+            store: ClockStore,
+        ) {
+            updateIds(context, manager, intArrayOf(widgetId), store)
+        }
+
         private suspend fun updateIds(
             context: Context,
             manager: AppWidgetManager,
@@ -110,25 +127,19 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val prayerSettings = store.prayerSettingsNow()
             val appSettings = store.settingsNow()
-            val widgetConfig = WidgetConfig(
-                type = WidgetType.DIGITAL,
-                digitalBackground = DigitalBackground.FILLED,
-            )
-            val colours = WidgetColours.resolve(context, widgetConfig, appSettings)
-            val use24Hour = when (appSettings.alarms.hourFormat) {
-                HourFormat.H24 -> true
-                HourFormat.H12 -> false
-                HourFormat.SYSTEM -> DateFormat.is24HourFormat(context)
-            }
 
             ids.forEach { widgetId ->
+                val widgetConfig = store.widgetConfigNow(widgetId) ?: WidgetConfig(
+                    type = WidgetType.DIGITAL,
+                    digitalBackground = DigitalBackground.FILLED,
+                )
+                val colours = WidgetColours.resolve(context, widgetConfig, appSettings)
                 val options = manager.getAppWidgetOptions(widgetId)
                 val views = buildViews(
                     context = context,
                     prayerSettings = prayerSettings,
                     config = widgetConfig,
                     colours = colours,
-                    use24Hour = use24Hour,
                     options = options,
                 )
                 manager.updateAppWidget(widgetId, views)
@@ -137,10 +148,9 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
         private fun buildViews(
             context: Context,
-            prayerSettings: app.expressiveclock.core.PrayerSettings,
+            prayerSettings: PrayerSettings,
             config: WidgetConfig,
             colours: FaceRenderer.Colours,
-            use24Hour: Boolean,
             options: Bundle,
         ): RemoteViews {
             val density = context.resources.displayMetrics.density
@@ -162,7 +172,6 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                         settings = prayerSettings,
                         config = config,
                         colours = colours,
-                        use24Hour = use24Hour,
                         w = px(size.width.roundToInt()),
                         h = px(size.height.roundToInt()),
                     )
@@ -174,40 +183,26 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW)
             val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 84)
             val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH)
-            val portrait = renderOne(context, prayerSettings, config, colours, use24Hour, px(minW), px(maxH))
-            val landscape = renderOne(context, prayerSettings, config, colours, use24Hour, px(maxW), px(minH))
+            val portrait = renderOne(context, prayerSettings, config, colours, px(minW), px(maxH))
+            val landscape = renderOne(context, prayerSettings, config, colours, px(maxW), px(minH))
             return RemoteViews(landscape, portrait)
         }
 
         private fun renderOne(
             context: Context,
-            settings: app.expressiveclock.core.PrayerSettings,
+            settings: PrayerSettings,
             config: WidgetConfig,
             colours: FaceRenderer.Colours,
-            use24Hour: Boolean,
             w: Int,
             h: Int,
         ): RemoteViews {
-            val location = settings.resolvedLocation()
-            val now = ZonedDateTime.now(location.zone())
-            val today = now.toLocalDate()
-            val schedule = MuslimWorldLeagueCalculator.calculate(
-                date = today,
-                latitude = location.latitude,
-                longitude = location.longitude,
-                zone = location.zone(),
-            )
-            val nextPrayer = MuslimWorldLeagueCalculator.nextPrayer(now, location)
-                .takeIf { it.date == today }?.prayer
-            val hijri = MuslimWorldLeagueCalculator.hijriDateText(today, settings.hijriDayOffset)
-            val gregorian = MuslimWorldLeagueCalculator.gregorianDateText(today)
-            val moonPhase = MuslimWorldLeagueCalculator.moonPhaseFraction(today, settings.hijriDayOffset)
-            val moonBitmap = MoonPhaseBitmap.render(
-                phaseFraction = moonPhase,
-                sizePx = 96,
-                litColor = colours.onFace,
-                shadowColor = ColorUtils.setAlphaComponent(colours.onFace, 40),
-                rimColor = colours.outline,
+            val (bitmap, description) = PrayerWidgetArtwork.renderClassic(
+                context = context,
+                settings = settings,
+                config = config,
+                colours = colours,
+                w = w,
+                h = h,
             )
 
             val launchIntent = PendingIntent.getActivity(
@@ -219,71 +214,12 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-            val views = RemoteViews(context.packageName, R.layout.widget_prayer_times)
-            views.setImageViewIcon(R.id.background_shape, backgroundBitmap(config, colours, w, h).toIcon())
-            views.setOnClickPendingIntent(R.id.prayer_widget_root, launchIntent)
-            views.setImageViewIcon(R.id.prayer_moon_phase, moonBitmap.toIcon())
-            views.setTextViewText(R.id.prayer_hijri_date, hijri)
-            views.setTextColor(R.id.prayer_hijri_date, colours.onFace)
-            views.setTextViewText(R.id.prayer_gregorian_date, gregorian)
-            views.setTextColor(R.id.prayer_gregorian_date, colours.minor)
-
-            val density = context.resources.displayMetrics.density
-            val compact = w < 260 * density
-            val headerSizePx = (if (compact) 13f else 15f) * density
-            val gregorianSizePx = (if (compact) 10f else 11.5f) * density
-            val labelSizePx = (if (compact) 10.5f else 12f) * density
-            val timeSizePx = (if (compact) 13f else 15f) * density
-            views.setTextViewTextSize(R.id.prayer_hijri_date, TypedValue.COMPLEX_UNIT_PX, headerSizePx)
-            views.setTextViewTextSize(R.id.prayer_gregorian_date, TypedValue.COMPLEX_UNIT_PX, gregorianSizePx)
-
-            val formatter = timeFormat24
-            val mapping = listOf(
-                Triple(PrayerName.FAJR, R.id.prayer_label_fajr, R.id.prayer_time_fajr),
-                Triple(PrayerName.DHUHR, R.id.prayer_label_dhuhr, R.id.prayer_time_dhuhr),
-                Triple(PrayerName.ASR, R.id.prayer_label_asr, R.id.prayer_time_asr),
-                Triple(PrayerName.MAGHRIB, R.id.prayer_label_maghrib, R.id.prayer_time_maghrib),
-                Triple(PrayerName.ISHA, R.id.prayer_label_isha, R.id.prayer_time_isha),
-            )
-            mapping.forEach { (prayer, labelId, timeId) ->
-                val isNext = prayer == nextPrayer
-                views.setTextViewText(labelId, prayer.displayLabel(today))
-                views.setTextColor(labelId, if (isNext) colours.accent else colours.minor)
-                views.setTextViewTextSize(labelId, TypedValue.COMPLEX_UNIT_PX, labelSizePx)
-                views.setTextViewText(timeId, formatter.format(schedule.timeFor(prayer)))
-                views.setTextColor(timeId, if (isNext) colours.accent else colours.onFace)
-                views.setTextViewTextSize(timeId, TypedValue.COMPLEX_UNIT_PX, timeSizePx)
+            return RemoteViews(context.packageName, R.layout.widget_prayer_times).apply {
+                setViewVisibility(R.id.prayer_content_fallback, View.GONE)
+                setImageViewIcon(R.id.background_shape, bitmap.toIcon())
+                setOnClickPendingIntent(R.id.prayer_widget_root, launchIntent)
+                setContentDescription(R.id.prayer_widget_root, description)
             }
-            return views
-        }
-
-        private fun backgroundBitmap(
-            config: WidgetConfig,
-            colours: FaceRenderer.Colours,
-            w: Int,
-            h: Int,
-        ): Bitmap {
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
-            if (config.digitalBackground != DigitalBackground.NONE) {
-                val rx = w.coerceAtMost(h) * 0.22f
-                val rect = RectF(4f, 4f, w - 4f, h - 4f)
-                if (config.digitalBackground == DigitalBackground.FILLED) {
-                    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = withBackgroundOpacity(colours.face, config.backgroundOpacity)
-                        style = Paint.Style.FILL
-                    }
-                    canvas.drawRoundRect(rect, rx, rx, fillPaint)
-                } else if (config.digitalBackground == DigitalBackground.OUTLINED) {
-                    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = colours.outline
-                        style = Paint.Style.STROKE
-                        strokeWidth = (w.coerceAtMost(h) * 0.03f).coerceAtLeast(3f)
-                    }
-                    canvas.drawRoundRect(rect, rx, rx, strokePaint)
-                }
-            }
-            return bmp
         }
 
         private fun Bitmap.toIcon(): Icon {

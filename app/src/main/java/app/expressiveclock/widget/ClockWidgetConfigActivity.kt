@@ -65,14 +65,15 @@ class ClockWidgetConfigActivity : ComponentActivity() {
         val isDigital = provider == DigitalClockWidgetProvider.component(this)
         val isAnalog = provider == ClockWidgetProvider.component(this)
         val isPrayerCompact = provider == PrayerCompactWidgetProvider.component(this)
+        val isPrayerClassic = provider == PrayerWidgetProvider.component(this)
 
-        if (!isDigital && !isAnalog && !isPrayerCompact) {
+        if (!isDigital && !isAnalog && !isPrayerCompact && !isPrayerClassic) {
             finish()
             return
         }
 
         val store = ClockStore(applicationContext)
-        val defaultType = if (isDigital || isPrayerCompact) WidgetType.DIGITAL else WidgetType.ANALOG
+        val defaultType = if (isDigital || isPrayerCompact || isPrayerClassic) WidgetType.DIGITAL else WidgetType.ANALOG
 
         lifecycleScope.launch {
             val savedConfig = store.widgetConfigNow(appWidgetId)
@@ -86,14 +87,17 @@ class ClockWidgetConfigActivity : ComponentActivity() {
                 val prayerSettings by store.prayerSettings.collectAsStateWithLifecycle(initialValue = PrayerSettings())
 
                 ClockTheme(settings.theme) {
-                    if (isPrayerCompact) {
+                    if (isPrayerCompact || isPrayerClassic) {
                         PrayerCompactWidgetConfigScreen(
                             initial = initialConfig,
                             settings = settings,
                             prayerSettings = prayerSettings,
                             isNew = savedConfig == null,
+                            isCompact = isPrayerCompact,
                             onCancel = { finish() },
-                            onSave = { config -> commitPrayerCompact(appWidgetId, config) },
+                            onSave = { config ->
+                                commitPrayerWidget(appWidgetId, config, isCompact = isPrayerCompact)
+                            },
                         )
                     } else {
                         WidgetConfigScreen(
@@ -127,12 +131,16 @@ class ClockWidgetConfigActivity : ComponentActivity() {
         }
     }
 
-    private fun commitPrayerCompact(appWidgetId: Int, config: WidgetConfig) {
+    private fun commitPrayerWidget(appWidgetId: Int, config: WidgetConfig, isCompact: Boolean) {
         lifecycleScope.launch {
             val store = ClockStore(applicationContext)
             store.putWidgetConfig(appWidgetId, config)
             val manager = AppWidgetManager.getInstance(applicationContext)
-            PrayerCompactWidgetProvider.updateWidget(applicationContext, manager, appWidgetId, store)
+            if (isCompact) {
+                PrayerCompactWidgetProvider.updateWidget(applicationContext, manager, appWidgetId, store)
+            } else {
+                PrayerWidgetProvider.updateWidget(applicationContext, manager, appWidgetId, store)
+            }
             setResult(
                 RESULT_OK,
                 Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),

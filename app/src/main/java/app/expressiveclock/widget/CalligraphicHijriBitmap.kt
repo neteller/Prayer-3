@@ -27,6 +27,7 @@ object CalligraphicHijriBitmap {
         shadowColor: Int = ColorUtils.setAlphaComponent(textColor, 56),
         maxWidthPx: Int,
         heightPx: Int,
+        sizeScale: Float = 1.0f,
     ): Bitmap {
         val typeface = ResourcesCompat.getFont(context, R.font.aref_ruqaa_bold)
             ?: ResourcesCompat.getFont(context, R.font.aref_ruqaa)
@@ -39,7 +40,7 @@ object CalligraphicHijriBitmap {
         }
 
         val targetH = heightPx.coerceAtLeast(32)
-        var sizePx = targetH * 0.72f
+        var sizePx = targetH * 0.72f * sizeScale.coerceIn(0.75f, 1.60f)
         paint.textSize = sizePx
 
         val measuredW = paint.measureText(text).coerceAtLeast(1f)

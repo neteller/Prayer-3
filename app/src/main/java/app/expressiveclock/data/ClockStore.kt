@@ -595,6 +595,11 @@ internal fun encodeWidgetConfig(c: WidgetConfig) = JSONObject()
     .put("swatch", c.swatch.name)
     .apply { c.analogPrimaryColor?.let { put("anPrimaryCol", it) } }
     .apply { c.analogFaceColor?.let { put("anFaceCol", it) } }
+    .put("prayerFont", c.prayerFont.name)
+    .put("prayerWeight", c.prayerWeight.name)
+    .put("prayerDateScale", clampPrayerFontScale(c.prayerDateFontScale).toDouble())
+    .put("prayerLabelScale", clampPrayerFontScale(c.prayerLabelFontScale).toDouble())
+    .put("prayerTimeScale", clampPrayerFontScale(c.prayerTimeFontScale).toDouble())
     .toString()
 
 /**
@@ -662,6 +667,17 @@ internal fun parseWidgetConfig(s: String): WidgetConfig = runCatching {
         swatch = enumOr(o.optString("swatch"), WidgetColorSwatch.BLUE),
         analogPrimaryColor = o.optLong("anPrimaryCol").takeIf { it != 0L },
         analogFaceColor = if (o.has("anFaceCol")) o.getLong("anFaceCol") else null,
+        prayerFont = enumOr(o.optString("prayerFont"), WidgetFontFamily.GOOGLE_SANS_NORMAL),
+        prayerWeight = enumOr(o.optString("prayerWeight"), DigitalTypefaceWeight.BOLD),
+        prayerDateFontScale = clampPrayerFontScale(
+            o.optDouble("prayerDateScale", DEFAULT_PRAYER_FONT_SCALE.toDouble()).toFloat()
+        ),
+        prayerLabelFontScale = clampPrayerFontScale(
+            o.optDouble("prayerLabelScale", DEFAULT_PRAYER_FONT_SCALE.toDouble()).toFloat()
+        ),
+        prayerTimeFontScale = clampPrayerFontScale(
+            o.optDouble("prayerTimeScale", DEFAULT_PRAYER_FONT_SCALE.toDouble()).toFloat()
+        ),
     )
 }.getOrDefault(WidgetConfig())
 

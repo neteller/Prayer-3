@@ -15,4 +15,6 @@
     android:initialLayout="@layout/widget_prayer_times"
     android:previewLayout="@layout/widget_prayer_times"
     android:previewImage="@mipmap/ic_launcher"
-    android:description="@string/prayer_widget_description" />
+    android:description="@string/prayer_widget_description"
+    android:configure="app.expressiveclock.widget.ClockWidgetConfigActivity"
+    android:widgetFeatures="reconfigurable" />

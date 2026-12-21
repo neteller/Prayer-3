@@ -70,7 +70,22 @@ data class WidgetConfig(
     val backgroundOpacity: Int = 100,
     val worldZone: String? = null,
     val worldCity: String? = null,
+
+    /* ── Prayer Widget Typography (shared by 5x1 Arabic & Classic) ─────────────────────── */
+    val prayerFont: WidgetFontFamily = WidgetFontFamily.GOOGLE_SANS_NORMAL,
+    val prayerWeight: DigitalTypefaceWeight = DigitalTypefaceWeight.BOLD,
+    val prayerDateFontScale: Float = DEFAULT_PRAYER_FONT_SCALE,
+    val prayerLabelFontScale: Float = DEFAULT_PRAYER_FONT_SCALE,
+    val prayerTimeFontScale: Float = DEFAULT_PRAYER_FONT_SCALE,
 )
+
+const val MIN_PRAYER_FONT_SCALE = 0.75f
+const val MAX_PRAYER_FONT_SCALE = 1.60f
+const val DEFAULT_PRAYER_FONT_SCALE = 1.0f
+
+fun clampPrayerFontScale(value: Float): Float =
+    if (value.isFinite()) value.coerceIn(MIN_PRAYER_FONT_SCALE, MAX_PRAYER_FONT_SCALE)
+    else DEFAULT_PRAYER_FONT_SCALE
 
 enum class WidgetType(val label: String) {
     ANALOG("Analog"),

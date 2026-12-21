@@ -43,6 +43,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,17 +77,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import app.expressiveclock.R
+import app.expressiveclock.core.DailyPrayerSchedule
 import app.expressiveclock.core.MuslimWorldLeagueCalculator
 import app.expressiveclock.core.PrayerName
 import app.expressiveclock.core.PrayerSettings
 import app.expressiveclock.data.ClockSettings
 import app.expressiveclock.data.ColourSource
+import app.expressiveclock.data.DEFAULT_PRAYER_FONT_SCALE
 import app.expressiveclock.data.DigitalBackground
-import app.expressiveclock.data.HourFormat
+import app.expressiveclock.data.DigitalTypefaceWeight
+import app.expressiveclock.data.MAX_PRAYER_FONT_SCALE
+import app.expressiveclock.data.MIN_PRAYER_FONT_SCALE
 import app.expressiveclock.data.WidgetColorSwatch
 import app.expressiveclock.data.WidgetConfig
+import app.expressiveclock.data.WidgetFontFamily
+import app.expressiveclock.data.clampPrayerFontScale
 import app.expressiveclock.ui.progressiveFalloffs
 import app.expressiveclock.ui.theme.Palette
+import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -100,9 +108,10 @@ private val PrayerRuqaaFontFamily = FontFamily(
 private val previewTime24 = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
 /**
- * Dedicated configuration screen for the 5x1 Arabic calligraphic prayer widget, giving it the same
- * per-widget theme, background style, opacity, palette, and color customization controls as the
- * original analog and digital clock widgets.
+ * Shared configuration screen for BOTH prayer widgets: the 5×1 Arabic calligraphic widget
+ * (`isCompact = true`) and the classic prayer times widget (`isCompact = false`).
+ * Offers colour source, palette, background, opacity, toggles, colour swatches, font family,
+ * font weight, and independent font size sliders for dates, prayer names, and prayer times.
  */
 @Composable
 fun PrayerCompactWidgetConfigScreen(
@@ -110,6 +119,7 @@ fun PrayerCompactWidgetConfigScreen(
     settings: ClockSettings,
     prayerSettings: PrayerSettings,
     isNew: Boolean = true,
+    isCompact: Boolean = true,
     onCancel: () -> Unit,
     onSave: (WidgetConfig) -> Unit,
 ) {
@@ -119,13 +129,6 @@ fun PrayerCompactWidgetConfigScreen(
 
     val colours = remember(context, config, settings) {
         WidgetColours.resolve(context, config, settings)
-    }
-    val use24h = remember(context, settings.alarms.hourFormat) {
-        when (settings.alarms.hourFormat) {
-            HourFormat.H24 -> true
-            HourFormat.H12 -> false
-            HourFormat.SYSTEM -> android.text.format.DateFormat.is24HourFormat(context)
-        }
     }
 
     val location = prayerSettings.resolvedLocation()
@@ -143,6 +146,9 @@ fun PrayerCompactWidgetConfigScreen(
     val hijriArabic = remember(today, prayerSettings.hijriDayOffset) {
         MuslimWorldLeagueCalculator.hijriDateArabicText(today, prayerSettings.hijriDayOffset)
     }
+    val hijriEnglish = remember(today, prayerSettings.hijriDayOffset) {
+        MuslimWorldLeagueCalculator.hijriDateText(today, prayerSettings.hijriDayOffset)
+    }
     val gregorianDate = remember(today) {
         MuslimWorldLeagueCalculator.gregorianDateText(today)
     }
@@ -157,16 +163,40 @@ fun PrayerCompactWidgetConfigScreen(
     val faceColor = Color(withBackgroundOpacity(colours.face, config.backgroundOpacity))
     val outlineColor = Color(colours.outline)
 
-    val moonBitmap = remember(moonPhase, config.digitalHourColor, colours.accent, colours.onFace) {
-        val lit = config.digitalHourColor?.toInt() ?: colours.accent
+    val availableWeights = remember(config.prayerFont) {
+        when (config.prayerFont) {
+            WidgetFontFamily.GOOGLE_SANS, WidgetFontFamily.GOOGLE_SANS_NORMAL -> DigitalTypefaceWeight.entries
+            WidgetFontFamily.SERIF, WidgetFontFamily.MONOSPACE -> listOf(
+                DigitalTypefaceWeight.REGULAR,
+                DigitalTypefaceWeight.MEDIUM,
+                DigitalTypefaceWeight.BOLD,
+            )
+            WidgetFontFamily.CURSIVE -> listOf(
+                DigitalTypefaceWeight.REGULAR,
+                DigitalTypefaceWeight.BOLD,
+            )
+        }
+    }
+    val effectiveWeight = if (config.prayerWeight in availableWeights) config.prayerWeight else availableWeights.last()
+    val previewFontFamily = config.prayerFont.toComposeFontFamily(effectiveWeight.weightInt)
+    val previewFontWeight = remember(effectiveWeight) {
+        FontWeight(effectiveWeight.weightInt)
+    }
+
+    val moonBitmap = remember(moonPhase, config.digitalHourColor, colours.accent, colours.onFace, isCompact) {
+        val lit = if (isCompact) (config.digitalHourColor?.toInt() ?: colours.accent) else (config.digitalDateColor?.toInt() ?: colours.onFace)
         MoonPhaseBitmap.render(
             phaseFraction = moonPhase,
             sizePx = 48,
             litColor = lit,
             shadowColor = ColorUtils.setAlphaComponent(colours.onFace, 44),
-            rimColor = ColorUtils.setAlphaComponent(lit, 140),
+            rimColor = if (isCompact) ColorUtils.setAlphaComponent(lit, 140) else colours.outline,
         ).asImageBitmap()
     }
+
+    val hasCustomFontScale = config.prayerDateFontScale != DEFAULT_PRAYER_FONT_SCALE ||
+        config.prayerLabelFontScale != DEFAULT_PRAYER_FONT_SCALE ||
+        config.prayerTimeFontScale != DEFAULT_PRAYER_FONT_SCALE
 
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
         Column(
@@ -189,38 +219,72 @@ fun PrayerCompactWidgetConfigScreen(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
                 Text(
-                    text = if (isNew) "Configure prayer widget" else "Edit prayer widget",
+                    text = if (isNew) {
+                        if (isCompact) "Configure 5×1 prayer widget" else "Configure prayer widget"
+                    } else {
+                        if (isCompact) "Edit 5×1 prayer widget" else "Edit prayer widget"
+                    },
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.size(48.dp))
             }
 
-            // Live 5x1 Preview
+            // Live Preview matching whichever prayer widget is being configured
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 8.dp),
             ) {
-                PrayerCompactLivePreview(
-                    backgroundStyle = config.digitalBackground,
-                    faceColor = faceColor,
-                    accentColor = accentColor,
-                    dateColor = dateColor,
-                    textColor = textColor,
-                    minorColor = minorColor,
-                    tertiaryColor = Color(colours.minuteHand),
-                    outlineColor = outlineColor,
-                    showDate = config.showDate,
-                    showMoon = config.showDayOfWeek,
-                    moonBitmap = moonBitmap,
-                    gregorianDate = gregorianDate,
-                    hijriArabic = hijriArabic,
-                    prayerProgress = prayerProgress,
-                    schedule = schedule,
-                    today = today,
-                    nextPrayer = nextPrayer,
-                    use24h = use24h,
-                )
+                if (isCompact) {
+                    PrayerCompactLivePreview(
+                        backgroundStyle = config.digitalBackground,
+                        faceColor = faceColor,
+                        accentColor = accentColor,
+                        dateColor = dateColor,
+                        textColor = textColor,
+                        minorColor = minorColor,
+                        tertiaryColor = Color(colours.minuteHand),
+                        outlineColor = outlineColor,
+                        showDate = config.showDate,
+                        showMoon = config.showDayOfWeek,
+                        moonBitmap = moonBitmap,
+                        gregorianDate = gregorianDate,
+                        hijriArabic = hijriArabic,
+                        prayerProgress = prayerProgress,
+                        schedule = schedule,
+                        today = today,
+                        nextPrayer = nextPrayer,
+                        fontFamily = previewFontFamily,
+                        fontWeight = previewFontWeight,
+                        dateScale = clampPrayerFontScale(config.prayerDateFontScale),
+                        labelScale = clampPrayerFontScale(config.prayerLabelFontScale),
+                        timeScale = clampPrayerFontScale(config.prayerTimeFontScale),
+                    )
+                } else {
+                    PrayerClassicLivePreview(
+                        backgroundStyle = config.digitalBackground,
+                        faceColor = faceColor,
+                        accentColor = accentColor,
+                        dateColor = dateColor,
+                        textColor = textColor,
+                        minorColor = minorColor,
+                        showDate = config.showDate,
+                        showMoon = config.showDayOfWeek,
+                        moonBitmap = moonBitmap,
+                        hijriText = hijriEnglish,
+                        gregorianDate = gregorianDate.uppercase(Locale.ENGLISH),
+                        schedule = schedule,
+                        today = today,
+                        nextPrayer = nextPrayer,
+                        fontFamily = previewFontFamily,
+                        fontWeight = previewFontWeight,
+                        dateScale = clampPrayerFontScale(config.prayerDateFontScale),
+                        labelScale = clampPrayerFontScale(config.prayerLabelFontScale),
+                        timeScale = clampPrayerFontScale(config.prayerTimeFontScale),
+                    )
+                }
             }
 
             Column(
@@ -235,6 +299,99 @@ fun PrayerCompactWidgetConfigScreen(
                     )
                     .verticalScroll(scrollState),
             ) {
+                PrayerSectionHeader("Font style")
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(WidgetFontFamily.entries, key = { it.name }) { fontOption ->
+                        val selected = config.prayerFont == fontOption
+                        val optionFamily = fontOption.toComposeFontFamily(400)
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                val nextWeights = when (fontOption) {
+                                    WidgetFontFamily.GOOGLE_SANS, WidgetFontFamily.GOOGLE_SANS_NORMAL -> DigitalTypefaceWeight.entries
+                                    WidgetFontFamily.SERIF, WidgetFontFamily.MONOSPACE -> listOf(
+                                        DigitalTypefaceWeight.REGULAR,
+                                        DigitalTypefaceWeight.MEDIUM,
+                                        DigitalTypefaceWeight.BOLD,
+                                    )
+                                    WidgetFontFamily.CURSIVE -> listOf(
+                                        DigitalTypefaceWeight.REGULAR,
+                                        DigitalTypefaceWeight.BOLD,
+                                    )
+                                }
+                                val safeWeight = if (config.prayerWeight in nextWeights) config.prayerWeight else nextWeights.last()
+                                config = config.copy(prayerFont = fontOption, prayerWeight = safeWeight)
+                            },
+                            label = { Text(fontOption.label, fontFamily = optionFamily) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("prayer_font_${fontOption.name.lowercase(Locale.ROOT)}"),
+                        )
+                    }
+                }
+
+                if (availableWeights.size > 1) {
+                    PrayerSectionHeader("Font weight")
+                    PrayerSegmentedRow(
+                        value = effectiveWeight,
+                        options = availableWeights,
+                        label = { it.label },
+                        onSelect = { config = config.copy(prayerWeight = it) },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Font size",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (hasCustomFontScale) {
+                        TextButton(
+                            onClick = {
+                                config = config.copy(
+                                    prayerDateFontScale = DEFAULT_PRAYER_FONT_SCALE,
+                                    prayerLabelFontScale = DEFAULT_PRAYER_FONT_SCALE,
+                                    prayerTimeFontScale = DEFAULT_PRAYER_FONT_SCALE,
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("prayer_font_scale_reset"),
+                        ) {
+                            Text("Reset")
+                        }
+                    }
+                }
+
+                PrayerScaleSliderRow(
+                    title = "Dates size",
+                    value = clampPrayerFontScale(config.prayerDateFontScale),
+                    onValueChange = { config = config.copy(prayerDateFontScale = clampPrayerFontScale(it)) },
+                    testTag = "prayer_date_font_scale_slider",
+                )
+                PrayerScaleSliderRow(
+                    title = "Prayer names size",
+                    value = clampPrayerFontScale(config.prayerLabelFontScale),
+                    onValueChange = { config = config.copy(prayerLabelFontScale = clampPrayerFontScale(it)) },
+                    testTag = "prayer_label_font_scale_slider",
+                )
+                PrayerScaleSliderRow(
+                    title = "Prayer times size",
+                    value = clampPrayerFontScale(config.prayerTimeFontScale),
+                    onValueChange = { config = config.copy(prayerTimeFontScale = clampPrayerFontScale(it)) },
+                    testTag = "prayer_time_font_scale_slider",
+                )
+
                 PrayerSectionHeader("Colour source")
                 PrayerSegmentedRow(
                     value = config.colour,
@@ -348,6 +505,45 @@ fun PrayerCompactWidgetConfigScreen(
 }
 
 @Composable
+private fun PrayerScaleSliderRow(
+    title: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    testTag: String,
+) {
+    val pct = (value * 100f).roundToInt()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "$pct%",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = MIN_PRAYER_FONT_SCALE..MAX_PRAYER_FONT_SCALE,
+            steps = 16,
+            modifier = Modifier.testTag(testTag),
+        )
+    }
+}
+
+@Composable
 private fun PrayerCompactLivePreview(
     backgroundStyle: DigitalBackground,
     faceColor: Color,
@@ -363,10 +559,14 @@ private fun PrayerCompactLivePreview(
     gregorianDate: String,
     hijriArabic: String,
     prayerProgress: Float,
-    schedule: app.expressiveclock.core.DailyPrayerSchedule,
-    today: java.time.LocalDate,
+    schedule: DailyPrayerSchedule,
+    today: LocalDate,
     nextPrayer: PrayerName?,
-    use24h: Boolean,
+    fontFamily: FontFamily,
+    fontWeight: FontWeight,
+    dateScale: Float,
+    labelScale: Float,
+    timeScale: Float,
 ) {
     val containerColor by animateColorAsState(
         targetValue = if (backgroundStyle == DigitalBackground.FILLED) faceColor else Color.Transparent,
@@ -464,18 +664,18 @@ private fun PrayerCompactLivePreview(
                                 Image(
                                     bitmap = moonBitmap,
                                     contentDescription = "Current moon phase",
-                                    modifier = Modifier.size(13.dp),
+                                    modifier = Modifier.size((13f * dateScale.coerceAtMost(1.2f)).dp),
                                 )
                                 Spacer(Modifier.width(5.dp))
                             }
                             Text(
                                 text = gregorianDate,
                                 color = dateColor,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
+                                fontFamily = fontFamily,
+                                fontWeight = fontWeight,
+                                fontSize = (12f * dateScale).coerceIn(9f, 18f).sp,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -486,7 +686,7 @@ private fun PrayerCompactLivePreview(
                     color = dateColor,
                     fontFamily = PrayerRuqaaFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
+                    fontSize = (20f * dateScale).coerceIn(14f, 30f).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(
@@ -560,7 +760,6 @@ private fun PrayerCompactLivePreview(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                val formatter = previewTime24
                 PrayerName.entries.forEach { prayer ->
                     val active = prayer == nextPrayer
                     Column(
@@ -582,20 +781,129 @@ private fun PrayerCompactLivePreview(
                         Text(
                             text = prayer.displayLabel(today),
                             color = if (active) accentColor else minorColor,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
+                            fontFamily = fontFamily,
+                            fontWeight = fontWeight,
+                            fontSize = (11.5f * labelScale).coerceIn(8.5f, 17f).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = formatter.format(schedule.timeFor(prayer)),
+                            text = previewTime24.format(schedule.timeFor(prayer)),
                             color = if (active) accentColor else textColor,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontFamily = fontFamily,
+                            fontWeight = fontWeight,
+                            fontSize = (14f * timeScale).coerceIn(10f, 20f).sp,
                             maxLines = 1,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrayerClassicLivePreview(
+    backgroundStyle: DigitalBackground,
+    faceColor: Color,
+    accentColor: Color,
+    dateColor: Color,
+    textColor: Color,
+    minorColor: Color,
+    showDate: Boolean,
+    showMoon: Boolean,
+    moonBitmap: androidx.compose.ui.graphics.ImageBitmap,
+    hijriText: String,
+    gregorianDate: String,
+    schedule: DailyPrayerSchedule,
+    today: LocalDate,
+    nextPrayer: PrayerName?,
+    fontFamily: FontFamily,
+    fontWeight: FontWeight,
+    dateScale: Float,
+    labelScale: Float,
+    timeScale: Float,
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (backgroundStyle == DigitalBackground.FILLED) faceColor else Color.Transparent,
+        label = "classicPreviewFaceColor",
+    )
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(22.dp),
+        border = if (backgroundStyle == DigitalBackground.OUTLINED) BorderStroke(2.dp, accentColor) else null,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showMoon) {
+                    Image(
+                        bitmap = moonBitmap,
+                        contentDescription = "Current moon phase",
+                        modifier = Modifier.size((20f * dateScale.coerceAtMost(1.25f)).dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    text = hijriText,
+                    color = dateColor,
+                    fontFamily = fontFamily,
+                    fontWeight = fontWeight,
+                    fontSize = (15f * dateScale).coerceIn(11f, 22f).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (showDate) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = gregorianDate,
+                        color = dateColor.copy(alpha = 0.78f),
+                        fontFamily = fontFamily,
+                        fontWeight = fontWeight,
+                        fontSize = (11.5f * dateScale).coerceIn(9f, 17f).sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                PrayerName.entries.forEach { prayer ->
+                    val active = prayer == nextPrayer
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = prayer.displayLabel(today),
+                            color = if (active) accentColor else minorColor,
+                            fontFamily = fontFamily,
+                            fontWeight = fontWeight,
+                            fontSize = (12f * labelScale).coerceIn(9f, 18f).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = previewTime24.format(schedule.timeFor(prayer)),
+                            color = if (active) accentColor else textColor,
+                            fontFamily = fontFamily,
+                            fontWeight = fontWeight,
+                            fontSize = (15f * timeScale).coerceIn(11f, 22f).sp,
+                            maxLines = 1,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
                         )
                     }
                 }
@@ -712,7 +1020,6 @@ private fun PrayerSwatchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Default theme colour reset chip
         val isAuto = selectedArgb == null
         Box(
             modifier = Modifier
