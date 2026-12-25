@@ -59,11 +59,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -692,11 +692,6 @@ private fun PrayerCompactLivePreview(
                     style = TextStyle(
                         textDirection = TextDirection.Rtl,
                         fontSynthesis = FontSynthesis.None,
-                        shadow = Shadow(
-                            color = accentColor.copy(alpha = 0.35f),
-                            offset = Offset(0f, 1.5f),
-                            blurRadius = 3f,
-                        ),
                     ),
                     modifier = Modifier.weight(1f),
                 )
@@ -1013,58 +1008,69 @@ private fun PrayerSwatchRow(
     selectedArgb: Long?,
     onSelect: (Long?) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val isAuto = selectedArgb == null
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable { onSelect(null) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .border(
-                        width = if (isAuto) 2.5.dp else 1.dp,
-                        color = if (isAuto) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                        shape = CircleShape,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "A",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-
-        WidgetColorSwatch.entries.forEach { swatch ->
-            val selected = selectedArgb == swatch.colorArgb
+        item(key = "auto") {
+            val isAuto = selectedArgb == null
             Box(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .clickable { onSelect(swatch.colorArgb) },
+                    .clickable { onSelect(null) }
+                    .testTag("prayer_swatch_auto"),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color(swatch.colorArgb))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .border(
-                            width = if (selected) 2.5.dp else 0.dp,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                            width = if (isAuto) 2.5.dp else 1.dp,
+                            color = if (isAuto) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "A",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+
+        items(WidgetColorSwatch.entries, key = { it.name }) { swatch ->
+            val selected = selectedArgb == swatch.colorArgb
+            val swatchColor = Color(swatch.colorArgb)
+            val isLight = swatchColor.luminance() > 0.65f
+            val borderWidth = if (selected) 2.5.dp else if (isLight) 1.dp else 0.dp
+            val borderColor = when {
+                selected -> MaterialTheme.colorScheme.onSurface
+                isLight -> MaterialTheme.colorScheme.outlineVariant
+                else -> Color.Transparent
+            }
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable { onSelect(swatch.colorArgb) }
+                    .testTag("prayer_swatch_${swatch.name.lowercase()}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(swatchColor)
+                        .border(
+                            width = borderWidth,
+                            color = borderColor,
                             shape = CircleShape,
                         ),
                     contentAlignment = Alignment.Center,
@@ -1073,7 +1079,7 @@ private fun PrayerSwatchRow(
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = "${swatch.label} selected",
-                            tint = Color.White,
+                            tint = if (isLight) Color(0xFF1F2937) else Color.White,
                             modifier = Modifier.size(18.dp),
                         )
                     }

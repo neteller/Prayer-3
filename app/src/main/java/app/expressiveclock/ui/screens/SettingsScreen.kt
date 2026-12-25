@@ -327,7 +327,7 @@ fun SettingsScreen(
                     if (page == null) page = it
                 }
                 Text(
-                    "Expressive Clock · Version ${app.expressiveclock.BuildConfig.VERSION_NAME}",
+                    "Prayer Clock · Version ${app.expressiveclock.BuildConfig.VERSION_NAME}",
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -527,7 +527,7 @@ fun SettingsScreen(
                 SettingsNavigateRow(
                     icon = Icons.Outlined.Badge,
                     title = "App name",
-                    subtitle = if (shortName) "Clock" else "Expressive Clock",
+                    subtitle = if (shortName) "Clock" else "Prayer Clock",
                     onClick = {
                         shortName = app.expressiveclock.LauncherName.isShort(context)
                         showAppName = true
@@ -832,7 +832,7 @@ fun SettingsScreen(
             title = { Text("Accessibility service required") },
             text = {
                 Text(
-                    "Expressive Clock uses Android's AccessibilityService API only to display " +
+                    "Prayer Clock uses Android's AccessibilityService API only to display " +
                         "active timer countdowns and stopwatch controls over other apps and system bars. " +
                         "The service does not read screen content, collect personal or sensitive user data, " +
                         "or share data. If you choose Continue, Android will open Accessibility settings " +
@@ -850,7 +850,7 @@ fun SettingsScreen(
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             }
                             context.startActivity(intent)
-                            Toast.makeText(context, "Tap Expressive Clock and turn on Accessibility.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "Tap Prayer Clock and turn on Accessibility.", Toast.LENGTH_LONG).show()
                         }
                     },
                 ) {

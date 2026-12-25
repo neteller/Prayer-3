@@ -71,7 +71,7 @@ internal fun BackupSettings() {
         icon = Icons.Outlined.Save,
         title = "Export backup",
         subtitle = "Save your clocks and preferences to a file",
-        onClick = { if (!busy) export.launch("Expressive Clock backup.json") },
+        onClick = { if (!busy) export.launch("Prayer Clock backup.json") },
     )
     SettingsDivider()
     SettingsNavigateRow(

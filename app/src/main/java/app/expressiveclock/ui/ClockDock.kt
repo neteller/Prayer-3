@@ -70,18 +70,22 @@ fun ClockDock(
     val dockTint = if (dark) MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .88f) else MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .84f)
 
     val stopwatchIndex = destinations.indexOf(Tab.STOPWATCH)
-    val position = pagePosition?.invoke()
-    val targetProgress = if (position == null || stopwatchIndex < 0) {
-        if (showAdd) 1f else 0f
-    } else {
-        kotlin.math.abs(stopwatchIndex - position).coerceIn(0f, 1f)
-    }
-    // Give the shared motion the original dock spring while the pager updates its target.
-    val addProgress by animateFloatAsState(
-        targetValue = targetProgress,
+    // Fallback animation only when no continuous pager state is supplied.
+    val fallbackAddProgress by animateFloatAsState(
+        targetValue = if (showAdd) 1f else 0f,
         animationSpec = spring(dampingRatio = .86f, stiffness = 560f, visibilityThreshold = .002f),
         label = "dockAddProgress",
     )
+    // Sample continuous pager position inside graphicsLayer/offset only, never in composition,
+    // so tapping or swiping between pages never recomposes the dock at 60–120 fps.
+    val currentAddProgress: () -> Float = {
+        val pos = pagePosition?.invoke()
+        if (pos == null || stopwatchIndex < 0) {
+            fallbackAddProgress
+        } else {
+            kotlin.math.abs(stopwatchIndex - pos).coerceIn(0f, 1f)
+        }
+    }
 
     BoxWithConstraints(
         modifier = modifier.widthIn(max = DOCK_STAGE_WIDTH + 16.dp).fillMaxWidth().padding(horizontal = 8.dp),
@@ -90,6 +94,7 @@ fun ClockDock(
         val addSize = minOf(DOCK_HEIGHT, (maxWidth - 236.dp).coerceAtLeast(48.dp))
         val dockWidth = minOf(DOCK_WIDTH, (maxWidth - addSize - FAB_GAP).coerceAtLeast(0.dp))
         val centeredShift = (addSize + FAB_GAP) / 2
+        val dockShape = RoundedCornerShape(DOCK_HEIGHT / 2)
 
         Row(
             modifier = Modifier
@@ -102,19 +107,15 @@ fun ClockDock(
                 modifier = Modifier
                     .width(dockWidth)
                     .height(DOCK_HEIGHT)
-                    .graphicsLayer { translationX = centeredShift.toPx() * (1f - addProgress.coerceIn(0f, 1f)) }
-                    .luminousElasticClickable(
-                        shape = RoundedCornerShape(DOCK_HEIGHT / 2),
-                        maxStretchPercent = 0.06f,
-                        maxTranslateDp = 1.8.dp,
-                    )
+                    .graphicsLayer { translationX = centeredShift.toPx() * (1f - currentAddProgress().coerceIn(0f, 1f)) }
+                    .clip(dockShape)
                     .glass(
-                        RoundedCornerShape(DOCK_HEIGHT / 2),
+                        dockShape,
                         dockTint,
                         .88f,
                         shadowElevation = if (enableGlow) 18.dp else 0.dp,
                     )
-                    .then(if (enableGlow) Modifier.blueGlow(RoundedCornerShape(DOCK_HEIGHT / 2)) else Modifier),
+                    .then(if (enableGlow) Modifier.blueGlow(dockShape) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
@@ -165,7 +166,7 @@ fun ClockDock(
                     .size(addSize)
                     .graphicsLayer {
                         // Keep the button and pill on the same timeline and preserve their gap.
-                        val progress = addProgress.coerceIn(0f, 1f)
+                        val progress = currentAddProgress().coerceIn(0f, 1f)
                         translationX = centeredShift.toPx() * (1f - progress)
                         alpha = progress
                         val scale = .78f + .22f * progress

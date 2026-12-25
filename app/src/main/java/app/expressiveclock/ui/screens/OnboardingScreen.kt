@@ -165,7 +165,7 @@ fun OnboardingScreen(
 
         // Title
         Text(
-            text = "Welcome to\nExpressive Clock",
+            text = "Welcome to\nPrayer Clock",
             style = MaterialTheme.typography.displaySmall.copy(
                 fontWeight = FontWeight.Bold,
                 fontSize = 32.sp,
@@ -191,7 +191,7 @@ fun OnboardingScreen(
         // Card 1: Notifications
         OnboardingSetupCard(
             title = "Notifications",
-            description = "Allows Expressive Clock to show Alarm, Timer and Stopwatch notifications, including when the app is closed.",
+            description = "Allows Prayer Clock to show Alarm, Timer and Stopwatch notifications, including when the app is closed.",
             icon = Icons.Outlined.NotificationsNone,
             iconBgColor = Color(0xFFFFDADA),
             iconTintColor = Color(0xFFBA1A1A),
@@ -248,7 +248,7 @@ fun OnboardingScreen(
         // Card 3: Background operation
         OnboardingSetupCard(
             title = "Background operation",
-            description = "Prevent Android from restricting Expressive Clock so your alarms, timers and stopwatch keep running reliably.",
+            description = "Prevent Android from restricting Prayer Clock so your alarms, timers and stopwatch keep running reliably.",
             icon = Icons.Outlined.BatteryChargingFull,
             iconBgColor = Color(0xFFD8EED8),
             iconTintColor = Color(0xFF1E631E),
@@ -285,7 +285,7 @@ fun OnboardingScreen(
                 val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 val launched = launchIntent(context, intent)
                 if (launched) {
-                    Toast.makeText(context, "Tap Expressive Clock and turn on Accessibility.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Tap Prayer Clock and turn on Accessibility.", Toast.LENGTH_LONG).show()
                 }
             },
         )

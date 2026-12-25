@@ -25,6 +25,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -456,24 +457,27 @@ fun ClockApp(
             var settledDockTab by remember { mutableStateOf(activeTab) }
             LaunchedEffect(activeTab, pagerNavigationRequest) {
                 val destination = activeTab.ordinal
+                val needsScroll = pagerState.currentPage != destination ||
+                    kotlin.math.abs(pagerState.currentPageOffsetFraction) > 0.001f
+                if (!needsScroll) {
+                    pagerNavigationTarget = null
+                    return@LaunchedEffect
+                }
                 pagerNavigationTarget = destination
                 // A return tap can target settledPage while the pager is still between pages.
                 // Cancel/retarget immediately instead of leaving that interrupted scroll unfinished.
                 val request = pagerNavigationRequest
                 try {
-                    if (pagerState.currentPage != destination || pagerState.currentPageOffsetFraction != 0f) {
-                        // All four pages are retained. Scroll through the actual distance
-                        // instead of pre-jumping before a long trip across the dock.
-                        with(pagerState) {
-                            scroll {
-                                updateTargetPage(destination)
-                                val pages = getOffsetDistanceInPages(destination)
-                                val distance = pages * (layoutInfo.pageSize + layoutInfo.pageSpacing)
-                                val duration = 220 + (kotlin.math.abs(pages) * 45f).toInt()
-                                var consumed = 0f
-                                animate(0f, distance, animationSpec = tween(duration, easing = FastOutSlowInEasing)) { value, _ ->
-                                    consumed += scrollBy(value - consumed)
-                                }
+                    with(pagerState) {
+                        scroll {
+                            updateTargetPage(destination)
+                            val pages = getOffsetDistanceInPages(destination)
+                            val distance = pages * (layoutInfo.pageSize + layoutInfo.pageSpacing)
+                            val duration = (190 + kotlin.math.abs(pages).coerceAtMost(3f) * 35f).toInt()
+                            val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                            var consumed = 0f
+                            animate(0f, distance, animationSpec = tween(duration, easing = easing)) { value, _ ->
+                                consumed += scrollBy(value - consumed)
                             }
                         }
                     }
@@ -715,8 +719,12 @@ fun ClockApp(
 
             }
 
-            val dockTab = if (pagerNavigationTarget == null)
-                Tab.entries[pagerState.currentPage] else activeTab
+            val latestActiveTab by rememberUpdatedState(activeTab)
+            val dockTab by remember(pagerState) {
+                androidx.compose.runtime.derivedStateOf {
+                    if (pagerNavigationTarget == null) Tab.entries[pagerState.currentPage] else latestActiveTab
+                }
+            }
             ClockDock(
                 destinations = Tab.entries,
                 selected = dockTab,
@@ -726,6 +734,7 @@ fun ClockApp(
                 onSelect = {
                     pagerNavigationTarget = it.ordinal
                     pagerNavigationRequest++
+                    settledDockTab = it
                     tab = it
                 },
                 showAdd = settledDockTab != Tab.STOPWATCH,

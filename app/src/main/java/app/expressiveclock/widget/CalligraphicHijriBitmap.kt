@@ -33,10 +33,12 @@ object CalligraphicHijriBitmap {
             ?: ResourcesCompat.getFont(context, R.font.aref_ruqaa)
             ?: Typeface.DEFAULT_BOLD
 
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+        val paint = TextPaint(
+            Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+        ).apply {
             this.typeface = typeface
             this.color = textColor
-            setShadowLayer(2.2f, 0f, 1.4f, shadowColor)
+            this.isFakeBoldText = false
         }
 
         val targetH = heightPx.coerceAtLeast(32)
@@ -67,7 +69,7 @@ object CalligraphicHijriBitmap {
             .setMaxLines(1)
             .build()
 
-        val dy = ((bmpH - layout.height) / 2f).coerceAtLeast(0f)
+        val dy = ((bmpH - layout.height) / 2).coerceAtLeast(0).toFloat()
         canvas.save()
         canvas.translate(-4f, dy)
         layout.draw(canvas)

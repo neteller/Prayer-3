@@ -96,11 +96,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
@@ -969,64 +971,89 @@ private fun ColourSwatchRowWithCustom(
     val isCustomSelected = selectedColor != null && selectedColor !in predefinedArgbs
     val customDisplayColor = if (isCustomSelected) Color(selectedColor) else Color.Transparent
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Swatches 1 - 6
-        WidgetColorSwatch.entries.forEach { swatch ->
+        items(WidgetColorSwatch.entries, key = { it.name }) { swatch ->
             val selected = selectedColor == swatch.colorArgb
             val swatchColor = Color(swatch.colorArgb)
+            val isLight = swatchColor.luminance() > 0.65f
+            val borderWidth = if (selected) 3.dp else if (isLight) 1.dp else 0.dp
+            val borderColor = when {
+                selected -> MaterialTheme.colorScheme.onSurface
+                isLight -> MaterialTheme.colorScheme.outlineVariant
+                else -> Color.Transparent
+            }
 
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(swatchColor)
-                    .border(
-                        width = if (selected) 3.dp else 0.dp,
-                        color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                        shape = CircleShape,
-                    )
-                    .clip(CircleShape)
-                    .clickable { onSelectColor(swatch.colorArgb) },
+                    .clickable { onSelectColor(swatch.colorArgb) }
+                    .testTag("widget_swatch_${swatch.name.lowercase()}"),
                 contentAlignment = Alignment.Center,
             ) {
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Selected",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(swatchColor)
+                        .border(
+                            width = borderWidth,
+                            color = borderColor,
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "${swatch.label} selected",
+                            tint = if (isLight) Color(0xFF1F2937) else Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }
 
-        // Swatch 7: Custom Colour Option with Palette Icon
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(if (isCustomSelected) customDisplayColor else MaterialTheme.colorScheme.surfaceContainerHigh)
-                .border(
-                    width = if (isCustomSelected) 3.dp else 1.dp,
-                    color = if (isCustomSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
-                    shape = CircleShape,
-                )
-                .clip(CircleShape)
-                .clickable { onOpenCustomPicker() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Palette,
-                contentDescription = "Custom colour",
-                tint = if (isCustomSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
+        item(key = "custom") {
+            val customIsLight = isCustomSelected && customDisplayColor.luminance() > 0.65f
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable { onOpenCustomPicker() }
+                    .testTag("widget_swatch_custom"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(if (isCustomSelected) customDisplayColor else MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(
+                            width = if (isCustomSelected) 3.dp else 1.dp,
+                            color = if (isCustomSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Palette,
+                        contentDescription = "Custom colour",
+                        tint = when {
+                            isCustomSelected && customIsLight -> Color(0xFF1F2937)
+                            isCustomSelected -> Color.White
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
     }
 }

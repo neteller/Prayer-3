@@ -127,6 +127,7 @@ enum class WidgetColorSwatch(val label: String, val colorArgb: Long) {
     MINT("Mint", 0xFF10B981L),
     PEACH("Peach", 0xFFF59E0BL),
     CHARCOAL("Dark Charcoal", 0xFF1F2937L),
+    WHITE("White", 0xFFFFFFFFL),
 }
 
 /**

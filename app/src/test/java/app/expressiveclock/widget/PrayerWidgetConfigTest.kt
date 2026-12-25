@@ -4,6 +4,7 @@ import app.expressiveclock.data.DEFAULT_PRAYER_FONT_SCALE
 import app.expressiveclock.data.DigitalTypefaceWeight
 import app.expressiveclock.data.MAX_PRAYER_FONT_SCALE
 import app.expressiveclock.data.MIN_PRAYER_FONT_SCALE
+import app.expressiveclock.data.WidgetColorSwatch
 import app.expressiveclock.data.WidgetConfig
 import app.expressiveclock.data.WidgetFontFamily
 import app.expressiveclock.data.clampPrayerFontScale
@@ -14,6 +15,14 @@ import org.junit.Test
 import kotlin.test.assertEquals
 
 class PrayerWidgetConfigTest {
+    @Test
+    fun roundTripsWhiteWidgetColorSwatch() {
+        val original = WidgetConfig(swatch = WidgetColorSwatch.WHITE)
+        val decoded = parseWidgetConfig(encodeWidgetConfig(original))
+        assertEquals(WidgetColorSwatch.WHITE, decoded.swatch)
+        assertEquals(0xFFFFFFFFL, decoded.swatch.colorArgb)
+    }
+
     @Test
     fun roundTripsPrayerTypographySettings() {
         val original = WidgetConfig(

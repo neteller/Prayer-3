@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="launcher_name">Expressive Clock</string>
+    <string name="launcher_name">Prayer Clock</string>
     <string name="launcher_name_short">Clock</string>
-    <string name="app_name">Expressive Clock</string>
+    <string name="app_name">Prayer Clock</string>
     <string name="analog_widget_label">Analog Clock</string>
     <string name="digital_widget_label">Digital Clock</string>
     <string name="widget_description">An analog clock you can shape</string>
@@ -34,14 +34,14 @@
     <string name="contact_and_support">Contact &amp; Support</string>
     <string name="contact_support">Contact support</string>
     <string name="contact_support_description">Get help or share your feedback.</string>
-    <string name="support_subject">[Expressive Clock] Support</string>
-    <string name="support_diagnostics">\n\nExpressive Clock: %1$s\nAndroid: %2$s\nDevice: %3$s %4$s</string>
+    <string name="support_subject">[Prayer Clock] Support</string>
+    <string name="support_diagnostics">\n\nPrayer Clock: %1$s\nAndroid: %2$s\nDevice: %3$s %4$s</string>
     <string name="support_email_unavailable">No email app available. Address copied to your clipboard.</string>
     <string name="external_link_unavailable">Couldn’t open the link.</string>
     <string name="report_bug">Report a bug</string>
     <string name="report_bug_description">Report an issue on GitHub.</string>
     <string name="request_feature">Request a feature</string>
-    <string name="request_feature_description">Suggest an improvement to Expressive Clock.</string>
+    <string name="request_feature_description">Suggest an improvement to Prayer Clock.</string>
     <string name="privacy_policy_unavailable">Couldn\'t open the privacy policy.</string>
     <string name="timer_increments">Timer increments</string>
     <string name="timer_increments_summary">In-app: %1$s · Background: %2$s</string>
@@ -65,7 +65,7 @@
     <string name="prayer_times_title">Prayer Times</string>
     <string name="prayer_method_mwl">Muslim World League</string>
     <string name="prayer_dnd_permission_title">Do Not Disturb access needed</string>
-    <string name="prayer_dnd_permission_body">Allow Expressive Clock to toggle Do Not Disturb automatically during prayer time.</string>
+    <string name="prayer_dnd_permission_body">Allow Prayer Clock to toggle Do Not Disturb automatically during prayer time.</string>
     <string name="prayer_dnd_grant_action">Allow access</string>
     <string name="hourly_beep_title">Hourly beep</string>
     <string name="hourly_beep_description">Play a short beep at the start of every hour</string>
@@ -110,8 +110,8 @@
     <string name="update_checking">Vérification sur GitHub…</string>
     <string name="update_verifying">Vérification SHA-256 et signature…</string>
     <string name="update_installing">Ouverture de l\'installeur Android…</string>
-    <string name="update_permission_needed">Autorisez « Expressive Clock » à installer des applications inconnues pour lancer la mise à jour sans désinstaller.</string>
+    <string name="update_permission_needed">Autorisez « Prayer Clock » à installer des applications inconnues pour lancer la mise à jour sans désinstaller.</string>
     <string name="update_completed_title">Application mise à jour</string>
-    <string name="update_completed_message">Expressive Clock a été mis à jour vers la version %1$s. Vos données et paramètres sont conservés.</string>
+    <string name="update_completed_message">Prayer Clock a été mis à jour vers la version %1$s. Vos données et paramètres sont conservés.</string>
     <string name="update_privacy_subtitle">Aucune télémétrie. Réseau utilisé uniquement pour GitHub Releases.</string>
 </resources>

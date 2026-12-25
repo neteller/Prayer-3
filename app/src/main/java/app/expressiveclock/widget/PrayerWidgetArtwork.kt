@@ -11,6 +11,9 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
@@ -28,7 +31,9 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Shared full-resolution renderer for both the 5×1 Arabic prayer widget and the classic prayer
@@ -66,7 +71,7 @@ internal object PrayerWidgetArtwork {
         sizePx: Float,
         color: Int,
         tabularNumbers: Boolean = false,
-    ): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+    ): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
         this.color = color
         this.textSize = sizePx.coerceAtLeast(1f)
         if (tabularNumbers) {
@@ -213,27 +218,19 @@ internal object PrayerWidgetArtwork {
             hijriMaxW = (innerW - pillW - 6f * density).coerceAtLeast(innerW * 0.42f)
         }
 
-        // Right: voweled Aref Ruqaa Arabic Hijri date
-        val hijriTargetH = (topRowH * dateScale.coerceAtMost(1.38f)).toInt().coerceAtLeast(28)
-        val hijriBmp = CalligraphicHijriBitmap.render(
+        // Right: crisp native-resolution Arabic Hijri date (drawn directly onto the main canvas
+        // to avoid intermediate bitmap resampling or shadow blur on fine strokes and harakat)
+        drawCrispArabicHijri(
             context = context,
+            canvas = canvas,
             text = hijriArabic,
-            textColor = dateColor,
-            shadowColor = ColorUtils.setAlphaComponent(accentColor, 90),
-            maxWidthPx = hijriMaxW.toInt().coerceAtLeast(60),
-            heightPx = hijriTargetH,
-            sizeScale = dateScale,
+            color = dateColor,
+            rightX = (w - padX).roundToInt().toFloat(),
+            centerY = padY + topRowH / 2f,
+            maxWidthPx = hijriMaxW,
+            maxHeightPx = topRowH * 1.04f,
+            dateScale = dateScale,
         )
-        val hijriDrawH = min(hijriBmp.height.toFloat(), topRowH * 1.12f)
-        val hijriScale = if (hijriBmp.height > 0) hijriDrawH / hijriBmp.height else 1f
-        val hijriDrawW = hijriBmp.width * hijriScale
-        val hijriDst = RectF(
-            w - padX - hijriDrawW,
-            padY + (topRowH - hijriDrawH) / 2f,
-            w - padX,
-            padY + (topRowH + hijriDrawH) / 2f,
-        )
-        canvas.drawBitmap(hijriBmp, null, hijriDst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
 
         // Horizon solar progress track
         drawHorizonTrack(
@@ -517,6 +514,63 @@ internal object PrayerWidgetArtwork {
         val fm = paint.fontMetrics
         val baseline = centerY - (fm.ascent + fm.descent) / 2f
         canvas.drawText(text, x, baseline, paint)
+    }
+
+    private fun drawCrispArabicHijri(
+        context: Context,
+        canvas: Canvas,
+        text: String,
+        color: Int,
+        rightX: Float,
+        centerY: Float,
+        maxWidthPx: Float,
+        maxHeightPx: Float,
+        dateScale: Float,
+    ) {
+        val typeface = ResourcesCompat.getFont(context, R.font.aref_ruqaa_bold)
+            ?: ResourcesCompat.getFont(context, R.font.aref_ruqaa)
+            ?: Typeface.DEFAULT_BOLD
+
+        val paint = TextPaint(
+            Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+        ).apply {
+            this.typeface = typeface
+            this.color = color
+            this.isFakeBoldText = false
+        }
+
+        val availW = maxWidthPx.coerceAtLeast(48f)
+        val availH = maxHeightPx.coerceAtLeast(24f)
+        var sizePx = availH * 0.68f * dateScale.coerceIn(0.75f, 1.60f)
+        paint.textSize = sizePx
+
+        val measuredW = paint.measureText(text).coerceAtLeast(1f)
+        if (measuredW > availW) {
+            sizePx *= availW / measuredW
+            paint.textSize = sizePx
+        }
+        val fm = paint.fontMetrics
+        val measuredH = (fm.bottom - fm.top).coerceAtLeast(1f)
+        if (measuredH > availH) {
+            sizePx *= availH / measuredH
+            paint.textSize = sizePx
+        }
+
+        val layoutW = ceil(paint.measureText(text) + 4f).toInt().coerceIn(24, availW.toInt().coerceAtLeast(24))
+        val layout = StaticLayout.Builder
+            .obtain(text, 0, text.length, paint, layoutW)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setIncludePad(false)
+            .setMaxLines(1)
+            .build()
+
+        val drawX = (rightX - layout.width).roundToInt().toFloat()
+        val drawY = (centerY - layout.height / 2f).roundToInt().toFloat()
+        canvas.save()
+        canvas.translate(drawX, drawY)
+        layout.draw(canvas)
+        canvas.restore()
     }
 
     private fun drawCompactBackground(

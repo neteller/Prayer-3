@@ -33,7 +33,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -334,7 +333,6 @@ fun Modifier.luminousElasticClickable(
             translationY = animatedDy * maxTranslatePx
             clip = true
             this.shape = shape
-            compositingStrategy = CompositingStrategy.Offscreen
         }
         .clip(shape)
         .drawWithContent {

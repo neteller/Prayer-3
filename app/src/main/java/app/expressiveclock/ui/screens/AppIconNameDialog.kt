@@ -53,7 +53,7 @@ internal fun AppIconNameDialog(
                             ) {
                                 RadioButton(selected = selected, onClick = null)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(if (short) "Clock" else "Expressive Clock",
+                                    Text(if (short) "Clock" else "Prayer Clock",
                                         style = MaterialTheme.typography.titleMediumEmphasized)
                                     Text(if (short) "Shorter name" else "Original name (default)",
                                         style = MaterialTheme.typography.bodyMedium)

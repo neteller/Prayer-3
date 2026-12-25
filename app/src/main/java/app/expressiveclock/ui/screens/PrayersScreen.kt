@@ -81,7 +81,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -528,11 +527,6 @@ private fun PrayerWidgetPreviewCard(
                                 style = TextStyle(
                                     textDirection = TextDirection.Rtl,
                                     fontSynthesis = FontSynthesis.None,
-                                    shadow = Shadow(
-                                        color = primaryColor.copy(alpha = 0.35f),
-                                        offset = Offset(0f, 1.5f),
-                                        blurRadius = 3f,
-                                    ),
                                 ),
                                 modifier = Modifier.weight(1f),
                             )

@@ -70,7 +70,7 @@ internal object ClockBackupCodec {
         val reader = JSONTokener(text)
         val root = reader.nextValue() as? JSONObject
         require(root != null && reader.nextClean() == '\u0000' && root.opt("format") == FORMAT) {
-            "Choose an Expressive Clock backup."
+            "Choose a Prayer Clock backup."
         }
         require(root.opt("version") == VERSION) { "This backup version is unsupported." }
 
