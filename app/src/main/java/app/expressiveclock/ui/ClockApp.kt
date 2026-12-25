@@ -127,12 +127,12 @@ internal val DOCK_RESERVE = DOCK_HEIGHT + DOCK_CLEARANCE + 12.dp
 internal val LocalAlarmCards24Hour = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 enum class Tab(val label: String, val icon: ImageVector, val key: String) {
+    PRAYERS("Prayers", Icons.Outlined.Mosque, Notifications.TAB_PRAYERS),
     ALARMS("Alarms", Icons.Outlined.Alarm, Notifications.TAB_ALARMS),
+    CALENDAR("Calendar", Icons.Outlined.CalendarMonth, Notifications.TAB_CALENDAR),
     WORLD("World Clock", Icons.Outlined.Public, "world"),
     TIMERS("Timers", Icons.Outlined.HourglassEmpty, Notifications.TAB_TIMERS),
     STOPWATCH("Stopwatch", Icons.Outlined.Timer, Notifications.TAB_STOPWATCH),
-    PRAYERS("Prayers", Icons.Outlined.Mosque, Notifications.TAB_PRAYERS),
-    CALENDAR("Calendar", Icons.Outlined.CalendarMonth, Notifications.TAB_CALENDAR),
 }
 
 /**
@@ -455,36 +455,87 @@ fun ClockApp(
             var pagerNavigationTarget by remember { mutableStateOf<Int?>(null) }
             var pagerNavigationRequest by remember { mutableIntStateOf(0) }
             var settledDockTab by remember { mutableStateOf(activeTab) }
+            val dockIndicatorAnim = remember { Animatable(activeTab.ordinal.toFloat()) }
+            var useDockIndicatorOverride by remember { mutableStateOf(false) }
+            val jumpAlpha = remember { Animatable(1f) }
+            val jumpShiftFraction = remember { Animatable(0f) }
+
+            val navigateToTab: (Tab) -> Unit = { target ->
+                pagerNavigationTarget = target.ordinal
+                pagerNavigationRequest++
+                settledDockTab = target
+                tab = target
+            }
+
             LaunchedEffect(activeTab, pagerNavigationRequest) {
                 val destination = activeTab.ordinal
+                val currentPos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                val pages = destination - currentPos
+                val absPages = kotlin.math.abs(pages)
                 val needsScroll = pagerState.currentPage != destination ||
                     kotlin.math.abs(pagerState.currentPageOffsetFraction) > 0.001f
                 if (!needsScroll) {
+                    useDockIndicatorOverride = false
+                    jumpAlpha.snapTo(1f)
+                    jumpShiftFraction.snapTo(0f)
                     pagerNavigationTarget = null
                     return@LaunchedEffect
                 }
                 pagerNavigationTarget = destination
-                // A return tap can target settledPage while the pager is still between pages.
-                // Cancel/retarget immediately instead of leaving that interrupted scroll unfinished.
                 val request = pagerNavigationRequest
+                val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
                 try {
-                    with(pagerState) {
-                        scroll {
-                            updateTargetPage(destination)
-                            val pages = getOffsetDistanceInPages(destination)
-                            val distance = pages * (layoutInfo.pageSize + layoutInfo.pageSpacing)
-                            val duration = (190 + kotlin.math.abs(pages).coerceAtMost(3f) * 35f).toInt()
-                            val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-                            var consumed = 0f
-                            animate(0f, distance, animationSpec = tween(duration, easing = easing)) { value, _ ->
-                                consumed += scrollBy(value - consumed)
+                    if (absPages <= 1.05f && !useDockIndicatorOverride) {
+                        // Adjacent tab click: glide pager and dock indicator in 1:1 lockstep.
+                        jumpAlpha.snapTo(1f)
+                        jumpShiftFraction.snapTo(0f)
+                        with(pagerState) {
+                            scroll {
+                                updateTargetPage(destination)
+                                val distance = getOffsetDistanceInPages(destination) *
+                                    (layoutInfo.pageSize + layoutInfo.pageSpacing)
+                                var consumed = 0f
+                                animate(0f, distance, animationSpec = tween(220, easing = easing)) { value, _ ->
+                                    consumed += scrollBy(value - consumed)
+                                }
+                            }
+                        }
+                    } else {
+                        // Multi-page jump: avoid scrolling 3–5 heavy screens across the GPU at once.
+                        // Keep the dock indicator gliding continuously while cross-sliding the destination page.
+                        val startIndicator = if (useDockIndicatorOverride) dockIndicatorAnim.value else currentPos
+                        val direction = if (pages >= 0f) 1f else -1f
+                        dockIndicatorAnim.snapTo(startIndicator)
+                        useDockIndicatorOverride = true
+                        kotlinx.coroutines.coroutineScope {
+                            launch {
+                                dockIndicatorAnim.animateTo(
+                                    destination.toFloat(),
+                                    animationSpec = tween(260, easing = easing),
+                                )
+                            }
+                            launch {
+                                jumpAlpha.snapTo(0.35f)
+                                jumpShiftFraction.snapTo(direction * 0.055f)
+                                pagerState.scrollToPage(destination)
+                                launch {
+                                    jumpAlpha.animateTo(1f, tween(210, easing = easing))
+                                }
+                                jumpShiftFraction.animateTo(0f, tween(240, easing = easing))
                             }
                         }
                     }
                 } finally {
                     // A user drag can cancel the animation. Release that request,
                     // without clearing a newer bottom-bar tap that replaced it.
-                    if (request == pagerNavigationRequest) pagerNavigationTarget = null
+                    if (request == pagerNavigationRequest) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            useDockIndicatorOverride = false
+                            jumpAlpha.snapTo(1f)
+                            jumpShiftFraction.snapTo(0f)
+                            pagerNavigationTarget = null
+                        }
+                    }
                 }
             }
 
@@ -524,12 +575,7 @@ fun ClockApp(
                                 clearSelectionSignal = clearSelectionSignal, deleteClickSignal = deleteClickSignal,
                                 editingAlarm = editing.takeUnless { alarmEditorCancelling }, widePane = single,
                                 prayerSettings = prayerSettings,
-                                onOpenPrayers = {
-                                    pagerNavigationTarget = Tab.PRAYERS.ordinal
-                                    pagerNavigationRequest++
-                                    settledDockTab = Tab.PRAYERS
-                                    tab = Tab.PRAYERS
-                                },
+                                onOpenPrayers = { navigateToTab(Tab.PRAYERS) },
                                 contentPadding = insets, modifier = layout)
                         }
                         if (wideClockPages) {
@@ -689,39 +735,59 @@ fun ClockApp(
             Box(Modifier.fillMaxSize().then(glowLayer).scrollable(pagerState, Orientation.Horizontal,
                 enabled = wideClockPages && pageGesturesEnabled, reverseDirection = ld == androidx.compose.ui.unit.LayoutDirection.Ltr,
                 flingBehavior = PagerDefaults.flingBehavior(pagerState,
-                    snapAnimationSpec = spring(stiffness = 380f, dampingRatio = 1f)))) {
+                    snapAnimationSpec = spring(stiffness = 420f, dampingRatio = 1f)))) {
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = Tab.entries.size - 1,
                 key = { Tab.entries[it].key },
                 userScrollEnabled = pageGesturesEnabled,
                 flingBehavior = PagerDefaults.flingBehavior(pagerState,
-                    snapAnimationSpec = spring(stiffness = 380f, dampingRatio = 1f)),
-                modifier = Modifier.fillMaxSize(),
+                    snapAnimationSpec = spring(stiffness = 420f, dampingRatio = 1f)),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = jumpAlpha.value
+                        translationX = jumpShiftFraction.value * size.width
+                    },
             ) { pageContent(Tab.entries[it]) }
 
             if (wideClockPages) {
-                // A single clock stays mounted across both clock destinations. Its host
-                // leaves with World Clock only when navigating onwards to Timer.
-                val directToAlarms = pagerNavigationTarget == Tab.ALARMS.ordinal &&
-                    pagerState.settledPage >= Tab.TIMERS.ordinal
+                // Keep the shared clock mounted for the Alarms and World Clock destinations
+                // regardless of tab order, and fade it out cleanly over other tabs.
+                val alarmsPage = Tab.ALARMS.ordinal
+                val worldPage = Tab.WORLD.ordinal
+                val directToAlarms = pagerNavigationTarget == alarmsPage &&
+                    pagerState.settledPage != worldPage
+                val onClockTab = pagerState.currentPage == alarmsPage || pagerState.currentPage == worldPage
                 app.expressiveclock.ui.screens.WideClockPages(
-                    worldSelected = !directToAlarms && pagerState.currentPage >= Tab.WORLD.ordinal,
+                    worldSelected = !directToAlarms && pagerState.currentPage == worldPage,
                     clockOnly = true,
                     alarmDetailsOnly = directToAlarms,
                     lookAheadGlow = wideLookAheadGlow,
                     lookAheadProgress = lookAheadProgress,
                     worldHourFormat = settings.world.hourFormat,
-                    clockProgress = { (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f) },
+                    clockProgress = {
+                        val page = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                        val distA = kotlin.math.abs(page - alarmsPage)
+                        val distW = kotlin.math.abs(page - worldPage)
+                        if (distW < distA) 1f else 0f
+                    },
                     cities = cities, selectedCityId = selectedWorldCityId,
                     onSelectCity = { selectedWorldCityId = it.id },
                     onShowLocalTime = { selectedWorldCityId = null },
                     alarmContent = {}, showAlarmEditor = false, alarmEditor = {},
                     modifier = Modifier.graphicsLayer {
                         val page = pagerState.currentPage + pagerState.currentPageOffsetFraction
-                        translationX = -(page - 1f).coerceAtLeast(0f) * size.width
-                        alpha = if (page >= 2f) 0f else 1f
-                    }.then(if (pagerState.currentPage >= 2) Modifier.clearAndSetSemantics {} else Modifier).padding(body),
+                        val distA = kotlin.math.abs(page - alarmsPage)
+                        val distW = kotlin.math.abs(page - worldPage)
+                        val minDist = minOf(distA, distW)
+                        translationX = when {
+                            page < alarmsPage -> (alarmsPage - page) * size.width
+                            page > worldPage -> -(page - worldPage) * size.width
+                            else -> 0f
+                        }
+                        alpha = (1f - minDist).coerceIn(0f, 1f) * jumpAlpha.value
+                    }.then(if (!onClockTab) Modifier.clearAndSetSemantics {} else Modifier).padding(body),
                 )
             }
 
@@ -737,14 +803,10 @@ fun ClockApp(
                 destinations = Tab.entries,
                 selected = dockTab,
                 pagePosition = {
-                    pagerState.currentPage + pagerState.currentPageOffsetFraction
+                    if (useDockIndicatorOverride) dockIndicatorAnim.value
+                    else pagerState.currentPage + pagerState.currentPageOffsetFraction
                 },
-                onSelect = {
-                    pagerNavigationTarget = it.ordinal
-                    pagerNavigationRequest++
-                    settledDockTab = it
-                    tab = it
-                },
+                onSelect = navigateToTab,
                 showAdd = settledDockTab != Tab.STOPWATCH,
                 addLabel = when (settledDockTab) {
                     Tab.WORLD -> "Add Location"

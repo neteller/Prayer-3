@@ -162,10 +162,10 @@ enum class WeekStart(val label: String, val day: DayOfWeek?) {
 }
 
 enum class DefaultStartupPage(val label: String, val tabKey: String) {
-    ALARMS("Alarms", Notifications.TAB_ALARMS),
-    WORLD("World Clock", "world"),
     PRAYERS("Prayers", Notifications.TAB_PRAYERS),
+    ALARMS("Alarms", Notifications.TAB_ALARMS),
     CALENDAR("Calendar", Notifications.TAB_CALENDAR),
+    WORLD("World Clock", "world"),
     TIMER("Timer", Notifications.TAB_TIMERS),
     STOPWATCH("Stopwatch", Notifications.TAB_STOPWATCH),
     LAST_USED("Last used", "");
