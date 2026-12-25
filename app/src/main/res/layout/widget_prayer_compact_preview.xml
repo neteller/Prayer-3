@@ -32,31 +32,62 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_prayer_date_pill"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:paddingStart="8dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="2dp"
                 android:text="Dec 20, 2026"
                 android:textColor="@color/prayer_widget_preview_on_surface"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
-            <TextView
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="@font/aref_ruqaa_bold"
-                android:gravity="end"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:text="الأَحَد، 11 رَجَب 1448"
-                android:textColor="@color/prayer_widget_preview_on_surface"
-                android:textSize="18sp" />
+                android:gravity="end|center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:text="1448"
+                    android:textColor="@color/prayer_widget_preview_on_surface"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="4dp"
+                    android:fontFamily="@font/adoody"
+                    android:includeFontPadding="false"
+                    android:text="رَجَب"
+                    android:textColor="@color/prayer_widget_preview_on_surface"
+                    android:textSize="18sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:text="11"
+                    android:textColor="@color/prayer_widget_preview_on_surface"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/adoody"
+                    android:includeFontPadding="false"
+                    android:text="الأَحَد،"
+                    android:textColor="@color/prayer_widget_preview_on_surface"
+                    android:textSize="18sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <FrameLayout
@@ -84,12 +115,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFamily="@font/adoody"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="Fajr"
+                    android:text="الفجر"
                     android:textColor="@color/prayer_widget_preview_minor"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -117,12 +148,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFamily="@font/adoody"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="Dhuhr"
+                    android:text="الظهر"
                     android:textColor="@color/prayer_widget_preview_accent"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -149,12 +180,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFamily="@font/adoody"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="Asr"
+                    android:text="العصر"
                     android:textColor="@color/prayer_widget_preview_minor"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -181,12 +212,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFamily="@font/adoody"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="Maghrib"
+                    android:text="المغرب"
                     android:textColor="@color/prayer_widget_preview_minor"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -213,12 +244,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFamily="@font/adoody"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="Isha"
+                    android:text="العشاء"
                     android:textColor="@color/prayer_widget_preview_minor"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:layout_width="wrap_content"

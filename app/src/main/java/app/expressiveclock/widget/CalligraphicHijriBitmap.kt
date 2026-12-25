@@ -29,9 +29,10 @@ object CalligraphicHijriBitmap {
         heightPx: Int,
         sizeScale: Float = 1.0f,
     ): Bitmap {
-        val typeface = ResourcesCompat.getFont(context, R.font.aref_ruqaa_bold)
+        val typeface = ResourcesCompat.getFont(context, R.font.adoody)
+            ?: ResourcesCompat.getFont(context, R.font.aref_ruqaa_bold)
             ?: ResourcesCompat.getFont(context, R.font.aref_ruqaa)
-            ?: Typeface.DEFAULT_BOLD
+            ?: Typeface.DEFAULT
 
         val paint = TextPaint(
             Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
@@ -41,18 +42,28 @@ object CalligraphicHijriBitmap {
             this.isFakeBoldText = false
         }
 
+        val digitPaint = PrayerWidgetArtwork.createTextPaint(
+            context = context,
+            font = app.expressiveclock.data.WidgetFontFamily.GOOGLE_SANS_NORMAL,
+            weight = app.expressiveclock.data.DigitalTypefaceWeight.BOLD,
+            sizePx = 32f,
+            color = textColor,
+            tabularNumbers = true,
+        )
+        val spanned = PrayerWidgetArtwork.withWesternDigitFont(text, digitPaint)
+
         val targetH = heightPx.coerceAtLeast(32)
         var sizePx = targetH * 0.72f * sizeScale.coerceIn(0.75f, 1.60f)
         paint.textSize = sizePx
 
-        val measuredW = paint.measureText(text).coerceAtLeast(1f)
+        val measuredW = Layout.getDesiredWidth(spanned, paint).coerceAtLeast(1f)
         val availW = (maxWidthPx - 10).coerceAtLeast(24).toFloat()
         if (measuredW > availW) {
             sizePx *= availW / measuredW
             paint.textSize = sizePx
         }
 
-        val finalTextW = ceil(paint.measureText(text)).toInt().coerceAtLeast(1)
+        val finalTextW = ceil(Layout.getDesiredWidth(spanned, paint)).toInt().coerceAtLeast(1)
         val bmpW = (finalTextW + 14).coerceAtMost(maxWidthPx.coerceAtLeast(finalTextW + 14))
         val fm = paint.fontMetrics
         val glyphHeight = ceil(fm.bottom - fm.top).toInt().coerceAtLeast(1)
@@ -62,7 +73,7 @@ object CalligraphicHijriBitmap {
         val canvas = Canvas(bitmap)
 
         val layout = StaticLayout.Builder
-            .obtain(text, 0, text.length, paint, bmpW)
+            .obtain(spanned, 0, spanned.length, paint, bmpW)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setTextDirection(TextDirectionHeuristics.RTL)
             .setIncludePad(false)

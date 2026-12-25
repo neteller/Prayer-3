@@ -347,9 +347,8 @@ fun PrayersScreen(
     }
 }
 
-private val ArefRuqaaFontFamily = FontFamily(
-    Font(R.font.aref_ruqaa, FontWeight.Normal),
-    Font(R.font.aref_ruqaa_bold, FontWeight.Bold),
+private val ArabicHijriFontFamily = FontFamily(
+    Font(R.font.adoody, FontWeight.Normal),
 )
 
 @Composable
@@ -485,48 +484,42 @@ private fun PrayerWidgetPreviewCard(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Surface(
-                                color = primaryColor.copy(alpha = 0.12f),
-                                shape = CircleShape,
-                                modifier = Modifier.border(
-                                    width = 1.dp,
-                                    color = primaryColor.copy(alpha = 0.24f),
-                                    shape = CircleShape,
-                                ),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Image(
-                                        bitmap = moonBitmap,
-                                        contentDescription = "Current moon phase",
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        text = gregorianShortDate,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        maxLines = 1,
-                                    )
-                                }
+                                Image(
+                                    bitmap = moonBitmap,
+                                    contentDescription = "Current moon phase",
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = gregorianShortDate,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    maxLines = 1,
+                                )
                             }
                             Spacer(Modifier.width(8.dp))
+                            val styledHijriArabic = remember(hijriArabicDate) {
+                                app.expressiveclock.widget.arabicWithWesternDigits(
+                                    text = hijriArabicDate,
+                                    arabicFont = ArabicHijriFontFamily,
+                                    digitFont = FontFamily.SansSerif,
+                                    digitWeight = FontWeight.Bold,
+                                )
+                            }
                             Text(
-                                text = hijriArabicDate,
+                                text = styledHijriArabic,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                fontFamily = ArefRuqaaFontFamily,
-                                fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = TextStyle(
                                     textDirection = TextDirection.Rtl,
-                                    fontSynthesis = FontSynthesis.None,
                                 ),
                                 modifier = Modifier.weight(1f),
                             )
@@ -615,14 +608,17 @@ private fun PrayerWidgetPreviewCard(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     Text(
-                                        text = prayer.displayLabel(today),
+                                        text = prayer.displayArabicLabel(today),
                                         color = if (active) primaryColor else minorColor,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
+                                        fontFamily = ArabicHijriFontFamily,
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = 13.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                        style = TextStyle(
+                                            textDirection = TextDirection.Rtl,
+                                            fontSynthesis = FontSynthesis.None,
+                                        ),
                                     )
                                     Text(
                                         text = timeFormatter.format(schedule.timeFor(prayer)),

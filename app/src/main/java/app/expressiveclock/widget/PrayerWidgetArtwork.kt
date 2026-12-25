@@ -12,9 +12,12 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import android.text.Layout
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
+import android.text.style.MetricAffectingSpan
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import app.expressiveclock.R
@@ -150,18 +153,25 @@ internal object PrayerWidgetArtwork {
 
         val compact = w < 290 * density
         val tall = h >= 82 * density
-        val padX = (if (compact) 9f else 11f) * density
-        val padY = (if (tall) 5f else 3f) * density
+        val padX = (if (compact) 8f else 10f) * density
+        val padY = (if (tall) 4f else 2f) * density
         val innerW = (w - padX * 2f).coerceAtLeast(40f)
         val innerH = (h - padY * 2f).coerceAtLeast(32f)
 
-        val topRowH = innerH * 0.42f
-        val horizonGap = (if (tall) 4f else 2f) * density
-        val horizonH = (if (tall) 5f else 4f) * density
-        val bottomRowTop = padY + topRowH + horizonGap + horizonH + horizonGap * 0.8f
-        val bottomRowH = (h - padY - bottomRowTop).coerceAtLeast(innerH * 0.42f)
+        val horizonGap = (if (tall) 2.5f else 1.5f) * density
+        val horizonH = (if (tall) 4f else 3f) * density
+        val contentH = (innerH - horizonH - horizonGap * 2f).coerceAtLeast(24f)
 
-        // Left pill: moon + Gregorian date with year
+        // Split vertical space dynamically according to the user's font scales so enlarging
+        // either the dates or the prayer rows actually gives that row more room to grow.
+        val topWeight = 0.85f * dateScale.coerceIn(0.65f, 1.55f)
+        val bottomWeight = 1.15f * maxOf(labelScale, timeScale).coerceIn(0.65f, 1.55f)
+        val topRowH = (contentH * (topWeight / (topWeight + bottomWeight)))
+            .coerceIn(contentH * 0.28f, contentH * 0.56f)
+        val bottomRowTop = padY + topRowH + horizonGap + horizonH + horizonGap
+        val bottomRowH = (h - padY - bottomRowTop).coerceAtLeast(16f)
+
+        // Left: moon + Gregorian date with year (no background pill)
         var hijriMaxW = innerW
         if (config.showDate) {
             val baseGregPx = (when {
@@ -176,33 +186,17 @@ internal object PrayerWidgetArtwork {
                 sizePx = baseGregPx,
                 color = dateColor,
             )
-            val moonSize = if (config.showDayOfWeek) (min(topRowH * 0.52f, 14f * density * dateScale.coerceAtMost(1.2f))) else 0f
-            val moonGap = if (config.showDayOfWeek) 4.5f * density else 0f
-            val pillPadX = 7f * density
-            val maxPillW = innerW * 0.44f
-            val maxGregTextW = (maxPillW - pillPadX * 2f - moonSize - moonGap).coerceAtLeast(24f)
+            val moonSize = if (config.showDayOfWeek) (min(topRowH * 0.56f, 15f * density * dateScale.coerceAtMost(1.25f))) else 0f
+            val moonGap = if (config.showDayOfWeek) 5f * density else 0f
+            val maxLeftW = innerW * 0.44f
+            val maxGregTextW = (maxLeftW - moonSize - moonGap).coerceAtLeast(24f)
             fitTextWidth(gregPaint, gregorianText, maxGregTextW)
 
             val gregW = gregPaint.measureText(gregorianText)
-            val pillW = (pillPadX * 2f + moonSize + moonGap + gregW).coerceAtMost(maxPillW)
-            val pillH = min(topRowH * 0.88f, maxOf(moonSize + 6f * density, textHeight(gregPaint) + 6f * density))
-            val pillTop = padY + (topRowH - pillH) / 2f
-            val pillRect = RectF(padX, pillTop, padX + pillW, pillTop + pillH)
-            val pillR = pillH / 2f
+            val leftW = (moonSize + moonGap + gregW).coerceAtMost(maxLeftW)
+            val rowCy = padY + topRowH / 2f
 
-            val pillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ColorUtils.setAlphaComponent(accentColor, 32)
-                style = Paint.Style.FILL
-            }
-            val pillStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ColorUtils.setAlphaComponent(accentColor, 64)
-                style = Paint.Style.STROKE
-                strokeWidth = 1f * density
-            }
-            canvas.drawRoundRect(pillRect, pillR, pillR, pillFill)
-            canvas.drawRoundRect(pillRect, pillR, pillR, pillStroke)
-
-            var cursorX = pillRect.left + pillPadX
+            var cursorX = padX
             if (config.showDayOfWeek && moonSize >= 6f) {
                 val moonBmp = MoonPhaseBitmap.render(
                     phaseFraction = moonPhase,
@@ -211,11 +205,11 @@ internal object PrayerWidgetArtwork {
                     shadowColor = ColorUtils.setAlphaComponent(timeColor, 44),
                     rimColor = ColorUtils.setAlphaComponent(accentColor, 140),
                 )
-                canvas.drawBitmap(moonBmp, cursorX, pillRect.centerY() - moonBmp.height / 2f, null)
+                canvas.drawBitmap(moonBmp, cursorX, rowCy - moonBmp.height / 2f, null)
                 cursorX += moonBmp.width + moonGap
             }
-            drawCenteredBaselineText(canvas, gregorianText, cursorX, pillRect.centerY(), gregPaint, alignCenter = false)
-            hijriMaxW = (innerW - pillW - 6f * density).coerceAtLeast(innerW * 0.42f)
+            drawCenteredBaselineText(canvas, gregorianText, cursorX, rowCy, gregPaint, alignCenter = false)
+            hijriMaxW = (innerW - leftW - 6f * density).coerceAtLeast(innerW * 0.42f)
         }
 
         // Right: crisp native-resolution Arabic Hijri date (drawn directly onto the main canvas
@@ -225,6 +219,8 @@ internal object PrayerWidgetArtwork {
             canvas = canvas,
             text = hijriArabic,
             color = dateColor,
+            digitFont = config.prayerFont,
+            digitWeight = config.prayerWeight,
             rightX = (w - padX).roundToInt().toFloat(),
             centerY = padY + topRowH / 2f,
             maxWidthPx = hijriMaxW,
@@ -244,16 +240,16 @@ internal object PrayerWidgetArtwork {
             trackH = horizonH,
         )
 
-        // Bottom 5 prayer columns
+        // Bottom 5 prayer columns (Arabic prayer names in Adoody + 24h times in chosen font)
         val baseLabelPx = (when {
-            compact -> 10.5f
-            tall -> 12.5f
-            else -> 11.5f
+            compact -> 9.5f
+            tall -> 12f
+            else -> 10.5f
         }) * density * labelScale
         val baseTimePx = (when {
-            compact -> 13f
-            tall -> 15.5f
-            else -> 14f
+            compact -> 10f
+            tall -> 13f
+            else -> 11f
         }) * density * timeScale
 
         drawPrayerColumns(
@@ -274,6 +270,7 @@ internal object PrayerWidgetArtwork {
             baseTimePx = baseTimePx,
             density = density,
             highlightPill = true,
+            useArabicLabels = true,
         )
 
         return bmp to accessibleDescription(hijriArabic, gregorianText, schedule, today, config.showDate)
@@ -411,19 +408,28 @@ internal object PrayerWidgetArtwork {
         baseTimePx: Float,
         density: Float,
         highlightPill: Boolean,
+        useArabicLabels: Boolean = false,
     ) {
         val prayers = PrayerName.entries
         val colW = width / prayers.size
-        val textMaxW = (colW - 4f * density).coerceAtLeast(18f)
+        val textMaxW = (colW - 3f * density).coerceAtLeast(18f)
+
+        fun createLabelPaint(sizePx: Float, color: Int): TextPaint = if (useArabicLabels) {
+            createArabicTextPaint(context, sizePx, color)
+        } else {
+            createTextPaint(context, config.prayerFont, config.prayerWeight, sizePx, color)
+        }
+        fun labelFor(prayer: PrayerName): String =
+            if (useArabicLabels) prayer.displayArabicLabel(today) else prayer.displayLabel(today)
 
         // Compute one uniform fitted label size and one uniform fitted time size across all 5 columns
-        val probeLabelPaint = createTextPaint(context, config.prayerFont, config.prayerWeight, baseLabelPx, labelColor)
+        val probeLabelPaint = createLabelPaint(baseLabelPx, labelColor)
         val probeTimePaint = createTextPaint(context, config.prayerFont, config.prayerWeight, baseTimePx, timeColor, tabularNumbers = true)
 
         var fittedLabelPx = baseLabelPx
         var fittedTimePx = baseTimePx
         prayers.forEach { prayer ->
-            val lbl = prayer.displayLabel(today)
+            val lbl = labelFor(prayer)
             val lw = probeLabelPaint.measureText(lbl)
             if (lw > textMaxW && lw > 0f) {
                 fittedLabelPx = min(fittedLabelPx, baseLabelPx * (textMaxW / lw))
@@ -435,19 +441,19 @@ internal object PrayerWidgetArtwork {
             }
         }
 
-        // Also fit vertically inside the available column height
+        // Also fit vertically inside the available column height using tight ink bounds
         probeLabelPaint.textSize = fittedLabelPx
         probeTimePaint.textSize = fittedTimePx
-        val gap = (height * 0.08f).coerceIn(1f * density, 5f * density)
+        val gap = (height * 0.04f).coerceIn(0.5f * density, 3f * density)
         val totalTextH = textHeight(probeLabelPaint) + gap + textHeight(probeTimePaint)
-        val maxContentH = (height - (if (highlightPill) 3f else 2f) * density).coerceAtLeast(12f)
+        val maxContentH = (height - (if (highlightPill) 1.5f else 1f) * density).coerceAtLeast(12f)
         if (totalTextH > maxContentH && totalTextH > 0f) {
             val vScale = maxContentH / totalTextH
             fittedLabelPx *= vScale
             fittedTimePx *= vScale
         }
 
-        val labelPaint = createTextPaint(context, config.prayerFont, config.prayerWeight, fittedLabelPx, labelColor)
+        val labelPaint = createLabelPaint(fittedLabelPx, labelColor)
         val timePaint = createTextPaint(context, config.prayerFont, config.prayerWeight, fittedTimePx, timeColor, tabularNumbers = true)
         val labelH = textHeight(labelPaint)
         val timeH = textHeight(timePaint)
@@ -485,8 +491,23 @@ internal object PrayerWidgetArtwork {
             labelPaint.color = if (isNext) accentColor else labelColor
             timePaint.color = if (isNext) accentColor else timeColor
 
-            drawCenteredBaselineText(canvas, prayer.displayLabel(today), cx, labelCy, labelPaint, alignCenter = true)
+            drawCenteredBaselineText(canvas, labelFor(prayer), cx, labelCy, labelPaint, alignCenter = true)
             drawCenteredBaselineText(canvas, timeFormat24.format(schedule.timeFor(prayer)), cx, timeCy, timePaint, alignCenter = true)
+        }
+    }
+
+    private fun createArabicTextPaint(context: Context, sizePx: Float, color: Int): TextPaint {
+        val typeface = ResourcesCompat.getFont(context, R.font.adoody)
+            ?: ResourcesCompat.getFont(context, R.font.aref_ruqaa_bold)
+            ?: ResourcesCompat.getFont(context, R.font.aref_ruqaa)
+            ?: Typeface.DEFAULT
+        return TextPaint(
+            Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+        ).apply {
+            this.typeface = typeface
+            this.color = color
+            this.textSize = sizePx.coerceAtLeast(1f)
+            this.isFakeBoldText = false
         }
     }
 
@@ -521,44 +542,52 @@ internal object PrayerWidgetArtwork {
         canvas: Canvas,
         text: String,
         color: Int,
+        digitFont: WidgetFontFamily,
+        digitWeight: DigitalTypefaceWeight,
         rightX: Float,
         centerY: Float,
         maxWidthPx: Float,
         maxHeightPx: Float,
         dateScale: Float,
     ) {
-        val typeface = ResourcesCompat.getFont(context, R.font.aref_ruqaa_bold)
+        val arabicTypeface = ResourcesCompat.getFont(context, R.font.adoody)
+            ?: ResourcesCompat.getFont(context, R.font.aref_ruqaa_bold)
             ?: ResourcesCompat.getFont(context, R.font.aref_ruqaa)
-            ?: Typeface.DEFAULT_BOLD
+            ?: Typeface.DEFAULT
+        val digitProbe = createTextPaint(context, digitFont, digitWeight, 32f, color, tabularNumbers = true)
+
+        // Apply the Latin font strictly to ASCII digit runs because adoody.ttf draws
+        // U+0030..U+0039 using Arabic-Indic glyph shapes.
+        val spanned = withWesternDigitFont(text, digitProbe)
 
         val paint = TextPaint(
             Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
         ).apply {
-            this.typeface = typeface
+            this.typeface = arabicTypeface
             this.color = color
             this.isFakeBoldText = false
         }
 
         val availW = maxWidthPx.coerceAtLeast(48f)
         val availH = maxHeightPx.coerceAtLeast(24f)
-        var sizePx = availH * 0.68f * dateScale.coerceIn(0.75f, 1.60f)
+        var sizePx = (availH * 0.56f * dateScale.coerceIn(0.65f, 1.60f)).coerceAtLeast(1f)
         paint.textSize = sizePx
 
-        val measuredW = paint.measureText(text).coerceAtLeast(1f)
+        val measuredW = Layout.getDesiredWidth(spanned, paint).coerceAtLeast(1f)
         if (measuredW > availW) {
             sizePx *= availW / measuredW
             paint.textSize = sizePx
         }
         val fm = paint.fontMetrics
-        val measuredH = (fm.bottom - fm.top).coerceAtLeast(1f)
+        val measuredH = (fm.descent - fm.ascent).coerceAtLeast(1f)
         if (measuredH > availH) {
             sizePx *= availH / measuredH
             paint.textSize = sizePx
         }
 
-        val layoutW = ceil(paint.measureText(text) + 4f).toInt().coerceIn(24, availW.toInt().coerceAtLeast(24))
+        val layoutW = ceil(Layout.getDesiredWidth(spanned, paint) + 4f).toInt().coerceIn(24, availW.toInt().coerceAtLeast(24))
         val layout = StaticLayout.Builder
-            .obtain(text, 0, text.length, paint, layoutW)
+            .obtain(spanned, 0, spanned.length, paint, layoutW)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setTextDirection(TextDirectionHeuristics.RTL)
             .setIncludePad(false)
@@ -571,6 +600,45 @@ internal object PrayerWidgetArtwork {
         canvas.translate(drawX, drawY)
         layout.draw(canvas)
         canvas.restore()
+    }
+
+    internal fun withWesternDigitFont(text: String, digitTemplate: TextPaint): CharSequence {
+        if (text.none { it in '0'..'9' }) return text
+        val spanned = SpannableString(text)
+        val digitTypeface = digitTemplate.typeface
+        val digitVariations = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            digitTemplate.fontVariationSettings
+        } else {
+            null
+        }
+        var i = 0
+        while (i < text.length) {
+            if (text[i] in '0'..'9') {
+                val start = i
+                while (i < text.length && text[i] in '0'..'9') i++
+                spanned.setSpan(
+                    object : MetricAffectingSpan() {
+                        private fun apply(tp: TextPaint) {
+                            tp.typeface = digitTypeface
+                            tp.textSize *= 0.86f
+                            tp.fontFeatureSettings = "tnum"
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && digitVariations != null) {
+                                tp.fontVariationSettings = digitVariations
+                            }
+                            tp.isFakeBoldText = false
+                        }
+                        override fun updateDrawState(tp: TextPaint) = apply(tp)
+                        override fun updateMeasureState(tp: TextPaint) = apply(tp)
+                    },
+                    start,
+                    i,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            } else {
+                i++
+            }
+        }
+        return spanned
     }
 
     private fun drawCompactBackground(

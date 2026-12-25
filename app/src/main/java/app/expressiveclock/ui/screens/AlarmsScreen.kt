@@ -132,6 +132,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.expressiveclock.core.Alarm
+import app.expressiveclock.core.PrayerSettings
 import app.expressiveclock.core.dateIssue
 import app.expressiveclock.core.WorldCity
 import app.expressiveclock.ui.glass
@@ -257,6 +258,8 @@ fun AlarmsScreen(
     showLabels: Boolean = true,
     revealAlarmId: Long? = null,
     onAlarmRevealed: (Long) -> Unit = {},
+    prayerSettings: PrayerSettings? = null,
+    onOpenPrayers: (() -> Unit)? = null,
 ) {
     // Track how many cards are revealed during first-launch post-onboarding stagger
     var visibleCardsCount by remember(staggerEntranceToken) {
@@ -343,6 +346,7 @@ fun AlarmsScreen(
 
     val windowSizeInfo = LocalAppWindowSizeInfo.current
     val nextAlarm = rememberNextAlarmDisplay(alarms)
+    val nextPrayer = rememberNextPrayerDisplay(prayerSettings)
 
     Box(modifier.fillMaxSize()) {
             AnimatedContent(
@@ -370,11 +374,38 @@ fun AlarmsScreen(
                 modifier = Modifier.fillMaxSize(),
             ) { isEmpty ->
                 if (isEmpty) {
-                    EmptyAlarmState(
-                        onAddAlarm = { onAddAlarm?.invoke() },
-                        contentPadding = contentPadding,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+                    Box(Modifier.fillMaxSize()) {
+                        EmptyAlarmState(
+                            onAddAlarm = { onAddAlarm?.invoke() },
+                            contentPadding = PaddingValues(
+                                start = contentPadding.calculateStartPadding(direction),
+                                end = contentPadding.calculateEndPadding(direction),
+                                top = contentPadding.calculateTopPadding() + if (nextPrayer != null) 74.dp else 0.dp,
+                                bottom = contentPadding.calculateBottomPadding(),
+                            ),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (nextPrayer != null) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = contentPadding.calculateStartPadding(direction),
+                                        end = contentPadding.calculateEndPadding(direction),
+                                        top = contentPadding.calculateTopPadding(),
+                                    ),
+                            ) {
+                                NextStatusBar(
+                                    alarm = null,
+                                    prayer = nextPrayer,
+                                    showLabels = showLabels,
+                                    bottomPadding = 16.dp,
+                                    onOpenPrayers = onOpenPrayers,
+                                )
+                            }
+                        }
+                    }
                 } else {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                     val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
@@ -436,7 +467,13 @@ fun AlarmsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item(key = "nextAlarm", span = { GridItemSpan(maxLineSpan) }) {
-                            NextAlarmCountdown(nextAlarm, showLabels = showLabels)
+                            NextStatusBar(
+                                alarm = nextAlarm,
+                                prayer = nextPrayer,
+                                showLabels = showLabels,
+                                bottomPadding = 16.dp,
+                                onOpenPrayers = onOpenPrayers,
+                            )
                         }
                         itemsIndexed(displayedAlarms, key = { _, alarm -> alarm.id }) { index, alarm ->
                             val rowStart = index - index % columns

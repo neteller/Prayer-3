@@ -66,7 +66,10 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontSynthesis
@@ -100,10 +103,47 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val PrayerRuqaaFontFamily = FontFamily(
-    Font(R.font.aref_ruqaa, FontWeight.Normal),
-    Font(R.font.aref_ruqaa_bold, FontWeight.Bold),
+private val PrayerArabicFontFamily = FontFamily(
+    Font(R.font.adoody, FontWeight.Normal),
 )
+
+internal fun arabicWithWesternDigits(
+    text: String,
+    arabicFont: FontFamily,
+    digitFont: FontFamily,
+    digitWeight: FontWeight,
+    digitScale: Float = 0.86f,
+): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    while (i < text.length) {
+        val isDigit = text[i] in '0'..'9'
+        val start = i
+        while (i < text.length && (text[i] in '0'..'9') == isDigit) i++
+        val segment = text.substring(start, i)
+        if (isDigit) {
+            pushStyle(
+                SpanStyle(
+                    fontFamily = digitFont,
+                    fontWeight = digitWeight,
+                    fontFeatureSettings = "tnum",
+                    fontSize = (1f * digitScale).let { androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Em) },
+                )
+            )
+            append(segment)
+            pop()
+        } else {
+            pushStyle(
+                SpanStyle(
+                    fontFamily = arabicFont,
+                    fontWeight = FontWeight.Normal,
+                    fontSynthesis = FontSynthesis.None,
+                )
+            )
+            append(segment)
+            pop()
+        }
+    }
+}
 
 private val previewTime24 = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
@@ -333,6 +373,15 @@ fun PrayerCompactWidgetConfigScreen(
                     }
                 }
 
+                if (isCompact) {
+                    Text(
+                        text = "Arabic date & prayer names use Adoody; this style applies to times & Gregorian date.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp),
+                    )
+                }
+
                 if (availableWeights.size > 1) {
                     PrayerSectionHeader("Font weight")
                     PrayerSegmentedRow(
@@ -537,7 +586,7 @@ private fun PrayerScaleSliderRow(
             value = value,
             onValueChange = onValueChange,
             valueRange = MIN_PRAYER_FONT_SCALE..MAX_PRAYER_FONT_SCALE,
-            steps = 16,
+            steps = 18,
             modifier = Modifier.testTag(testTag),
         )
     }
@@ -647,51 +696,45 @@ private fun PrayerCompactLivePreview(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showDate) {
-                    Surface(
-                        color = accentColor.copy(alpha = 0.12f),
-                        shape = CircleShape,
-                        modifier = Modifier.border(
-                            width = 1.dp,
-                            color = accentColor.copy(alpha = 0.24f),
-                            shape = CircleShape,
-                        ),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (showMoon) {
-                                Image(
-                                    bitmap = moonBitmap,
-                                    contentDescription = "Current moon phase",
-                                    modifier = Modifier.size((13f * dateScale.coerceAtMost(1.2f)).dp),
-                                )
-                                Spacer(Modifier.width(5.dp))
-                            }
-                            Text(
-                                text = gregorianDate,
-                                color = dateColor,
-                                fontFamily = fontFamily,
-                                fontWeight = fontWeight,
-                                fontSize = (12f * dateScale).coerceIn(9f, 18f).sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                        if (showMoon) {
+                            Image(
+                                bitmap = moonBitmap,
+                                contentDescription = "Current moon phase",
+                                modifier = Modifier.size((13f * dateScale.coerceAtMost(1.2f)).dp),
                             )
+                            Spacer(Modifier.width(5.dp))
                         }
+                        Text(
+                            text = gregorianDate,
+                            color = dateColor,
+                            fontFamily = fontFamily,
+                            fontWeight = fontWeight,
+                            fontSize = (12f * dateScale).coerceIn(9f, 18f).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     Spacer(Modifier.width(6.dp))
                 }
+                val arabicHijriStyled = remember(hijriArabic, fontFamily, fontWeight) {
+                    arabicWithWesternDigits(
+                        text = hijriArabic,
+                        arabicFont = PrayerArabicFontFamily,
+                        digitFont = fontFamily,
+                        digitWeight = fontWeight,
+                    )
+                }
                 Text(
-                    text = hijriArabic,
+                    text = arabicHijriStyled,
                     color = dateColor,
-                    fontFamily = PrayerRuqaaFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = (20f * dateScale).coerceIn(14f, 30f).sp,
+                    fontSize = (18f * dateScale).coerceIn(11f, 30f).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(
                         textDirection = TextDirection.Rtl,
-                        fontSynthesis = FontSynthesis.None,
                     ),
                     modifier = Modifier.weight(1f),
                 )
@@ -774,20 +817,24 @@ private fun PrayerCompactLivePreview(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = prayer.displayLabel(today),
+                            text = prayer.displayArabicLabel(today),
                             color = if (active) accentColor else minorColor,
-                            fontFamily = fontFamily,
-                            fontWeight = fontWeight,
-                            fontSize = (11.5f * labelScale).coerceIn(8.5f, 17f).sp,
+                            fontFamily = PrayerArabicFontFamily,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = (13f * labelScale).coerceIn(8.5f, 22f).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(
+                                textDirection = TextDirection.Rtl,
+                                fontSynthesis = FontSynthesis.None,
+                            ),
                         )
                         Text(
                             text = previewTime24.format(schedule.timeFor(prayer)),
                             color = if (active) accentColor else textColor,
                             fontFamily = fontFamily,
                             fontWeight = fontWeight,
-                            fontSize = (14f * timeScale).coerceIn(10f, 20f).sp,
+                            fontSize = (13f * timeScale).coerceIn(8.5f, 22f).sp,
                             maxLines = 1,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                         )

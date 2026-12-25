@@ -505,6 +505,7 @@ fun ClockApp(
                 when (if (current == Tab.WORLD) Tab.ALARMS else current) {
                     Tab.ALARMS -> {
                         val alarms by vm.alarms.collectAsStateWithLifecycle()
+                        val prayerSettings by vm.prayerSettings.collectAsStateWithLifecycle()
                         val alarmCards: @Composable (Modifier, Boolean, PaddingValues) -> Unit =
                             { layout, single, insets ->
                             // Persist immediately, then introduce the saved card after the sheet closes.
@@ -522,6 +523,13 @@ fun ClockApp(
                                 onSelectionCountChange = { alarmSelectionCount = it },
                                 clearSelectionSignal = clearSelectionSignal, deleteClickSignal = deleteClickSignal,
                                 editingAlarm = editing.takeUnless { alarmEditorCancelling }, widePane = single,
+                                prayerSettings = prayerSettings,
+                                onOpenPrayers = {
+                                    pagerNavigationTarget = Tab.PRAYERS.ordinal
+                                    pagerNavigationRequest++
+                                    settledDockTab = Tab.PRAYERS
+                                    tab = Tab.PRAYERS
+                                },
                                 contentPadding = insets, modifier = layout)
                         }
                         if (wideClockPages) {

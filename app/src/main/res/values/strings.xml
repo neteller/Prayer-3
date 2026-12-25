@@ -17,6 +17,7 @@
     <string name="alarm_date_expired">Date passed</string>
     <string name="alarm_date_dst">Clocks change on this date. Alarm will ring on %1$s at %2$s.</string>
     <string name="next_alarm_heading">Next alarm</string>
+    <string name="next_prayer_heading">Next prayer</string>
     <string name="next_alarm_remaining">In %1$s</string>
     <string name="next_alarm_label_suffix">· %1$s</string>
     <plurals name="alarm_countdown_days">

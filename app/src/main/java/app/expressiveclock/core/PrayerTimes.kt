@@ -23,15 +23,23 @@ import kotlin.math.tan
 val PRE_ALERT_OPTIONS = listOf(5, 10, 15, 20)
 val DND_DURATION_OPTIONS = listOf(10, 15, 20, 30)
 
-enum class PrayerName(val label: String, val fridayLabel: String? = null) {
-    FAJR("Fajr"),
-    DHUHR("Dhuhr", fridayLabel = "Jumaah"),
-    ASR("Asr"),
-    MAGHRIB("Maghrib"),
-    ISHA("Isha");
+enum class PrayerName(
+    val label: String,
+    val fridayLabel: String? = null,
+    val arabicLabel: String,
+    val arabicFridayLabel: String? = null,
+) {
+    FAJR("Fajr", arabicLabel = "الفجر"),
+    DHUHR("Dhuhr", fridayLabel = "Jumaah", arabicLabel = "الظهر", arabicFridayLabel = "الجمعة"),
+    ASR("Asr", arabicLabel = "العصر"),
+    MAGHRIB("Maghrib", arabicLabel = "المغرب"),
+    ISHA("Isha", arabicLabel = "العشاء");
 
     fun displayLabel(date: LocalDate): String =
         if (date.dayOfWeek == DayOfWeek.FRIDAY && fridayLabel != null) fridayLabel else label
+
+    fun displayArabicLabel(date: LocalDate): String =
+        if (date.dayOfWeek == DayOfWeek.FRIDAY && arabicFridayLabel != null) arabicFridayLabel else arabicLabel
 }
 
 data class PrayerConfig(
