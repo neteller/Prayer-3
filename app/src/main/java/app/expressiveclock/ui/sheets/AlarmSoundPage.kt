@@ -66,21 +66,47 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun rememberAlarmSoundSelector(sound: String?, onSelected: (String?) -> Unit): () -> Unit {
+internal fun rememberAlarmSoundSelector(
+    sound: String?,
+    defaultTitle: String = "Default alarm sound",
+    defaultSubtitle: String = "Follows your phone’s alarm ringtone",
+    defaultSourceLabel: String = "Device default",
+    defaultPreviewUri: String? = null,
+    pageTitle: String = "Alarm Sound",
+    onSelected: (String?) -> Unit,
+): () -> Unit {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var visible by rememberSaveable { mutableStateOf(false) }
-    if (visible) AlarmSoundPage(sound, onDismiss = { visible = false }, onSelected = {
-        onSelected(it)
-        visible = false
-    })
+    if (visible) AlarmSoundPage(
+        initial = sound,
+        defaultTitle = defaultTitle,
+        defaultSubtitle = defaultSubtitle,
+        defaultSourceLabel = defaultSourceLabel,
+        defaultPreviewUri = defaultPreviewUri,
+        pageTitle = pageTitle,
+        onDismiss = { visible = false },
+        onSelected = {
+            onSelected(it)
+            visible = false
+        },
+    )
     return { focus.clearFocus(); keyboard?.hide(); visible = true }
 }
 
 private data class SystemAlarmSound(val title: String, val uri: String)
 
 @Composable
-private fun AlarmSoundPage(initial: String?, onDismiss: () -> Unit, onSelected: (String?) -> Unit) {
+private fun AlarmSoundPage(
+    initial: String?,
+    defaultTitle: String,
+    defaultSubtitle: String,
+    defaultSourceLabel: String,
+    defaultPreviewUri: String?,
+    pageTitle: String,
+    onDismiss: () -> Unit,
+    onSelected: (String?) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable { mutableStateOf(initial) }
@@ -119,8 +145,8 @@ private fun AlarmSoundPage(initial: String?, onDismiss: () -> Unit, onSelected: 
             }.getOrDefault(emptyList())
         }
     }
-    val name by produceState("Default", draft) {
-        value = withContext(Dispatchers.IO) { alarmSoundTitle(context, draft) }
+    val name by produceState(defaultTitle, draft, defaultTitle) {
+        value = withContext(Dispatchers.IO) { alarmSoundTitle(context, draft, defaultTitle) }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
@@ -146,8 +172,14 @@ private fun AlarmSoundPage(initial: String?, onDismiss: () -> Unit, onSelected: 
         stop()
         error = null
         previewSource = source
-        preview.onFallback = { error = "Selected audio unavailable. Previewing the default alarm sound." }
-        preview.play(source)
+        preview.onFallback = {
+            error = if (defaultPreviewUri != null) {
+                "Selected audio unavailable. Previewing the default sound."
+            } else {
+                "Selected audio unavailable. Previewing the default alarm sound."
+            }
+        }
+        preview.play(source ?: defaultPreviewUri)
         previewing = true
         previewGeneration++
     }
@@ -164,12 +196,12 @@ private fun AlarmSoundPage(initial: String?, onDismiss: () -> Unit, onSelected: 
         }
     }
     val selectedName = when (draft) {
-        null -> "Default alarm sound"
+        null -> defaultTitle
         SILENT -> "Silent"
         else -> sounds?.firstOrNull { it.uri == draft }?.title ?: name
     }
     val selectedSource = when {
-        draft == null -> "Device default"
+        draft == null -> defaultSourceLabel
         draft == SILENT -> "No ringtone · vibration follows your alarm setting"
         sounds?.any { it.uri == draft } == true -> "Device sound"
         else -> "Your audio"
@@ -211,7 +243,7 @@ private fun AlarmSoundPage(initial: String?, onDismiss: () -> Unit, onSelected: 
         }, color = MaterialTheme.colorScheme.surface) {
             Scaffold(containerColor = MaterialTheme.colorScheme.surface,
                 topBar = {
-                    TopAppBar(title = { Text("Alarm Sound", fontFamily = ClockFace.family(22f, 98f, 560),
+                    TopAppBar(title = { Text(pageTitle, fontFamily = ClockFace.family(22f, 98f, 560),
                         fontWeight = FontWeight(560), style = MaterialTheme.typography.titleLarge.copy(fontSynthesis = FontSynthesis.None)) }, navigationIcon = {
                         IconButton(onClick = { close() }) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
@@ -259,7 +291,7 @@ private fun AlarmSoundPage(initial: String?, onDismiss: () -> Unit, onSelected: 
                         }
                         item { SoundGroupHeading("Default & Silent") }
                         item {
-                            SoundChoice("Default alarm sound", draft == null, "Follows your phone’s alarm ringtone",
+                            SoundChoice(defaultTitle, draft == null, defaultSubtitle,
                                 previewing && previewSource == null,
                                 onPreview = { previewSound(null) }, onClick = { draft = null })
                         }
@@ -368,8 +400,12 @@ private fun SoundChoice(title: String, chosen: Boolean, subtitle: String? = null
     }
 }
 /** Documents can expose opaque IDs; show their display name rather than raw storage paths. */
-internal fun alarmSoundTitle(context: android.content.Context, source: String?): String {
-    if (source == null) return "Default"
+internal fun alarmSoundTitle(
+    context: android.content.Context,
+    source: String?,
+    defaultLabel: String = "Default",
+): String {
+    if (source == null) return defaultLabel
     if (source == app.expressiveclock.data.SILENT) return "Silent"
     val uri=Uri.parse(source)
     val name=runCatching {
@@ -381,5 +417,5 @@ internal fun alarmSoundTitle(context: android.content.Context, source: String?):
         ?: runCatching { RingtoneManager.getRingtone(context,uri)?.let { ringtone ->
             try { ringtone.getTitle(context) } finally { ringtone.stop() }
         } }.getOrNull()
-        ?: "Default"
+        ?: defaultLabel
 }

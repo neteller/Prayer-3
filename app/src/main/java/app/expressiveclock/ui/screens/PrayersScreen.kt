@@ -16,7 +16,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +33,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,8 +50,6 @@ import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +59,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -85,6 +82,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -94,20 +92,25 @@ import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.getSystemService
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.expressiveclock.R
-import app.expressiveclock.core.DND_DURATION_OPTIONS
+import app.expressiveclock.alarm.defaultPrayerSoundUri
 import app.expressiveclock.core.DailyPrayerSchedule
 import app.expressiveclock.core.MuslimWorldLeagueCalculator
-import app.expressiveclock.core.PRE_ALERT_OPTIONS
 import app.expressiveclock.core.PrayerConfig
 import app.expressiveclock.core.PrayerLocation
 import app.expressiveclock.core.PrayerName
 import app.expressiveclock.core.PrayerSettings
+import app.expressiveclock.core.formatPrayerOffset
+import app.expressiveclock.core.formatPrayerOffsetCompact
+import app.expressiveclock.core.formatPrayerOffsetDescription
 import app.expressiveclock.ui.LocalAlarmCards24Hour
+import app.expressiveclock.ui.components.ExpressiveSteppedOffsetRangeSlider
+import app.expressiveclock.ui.components.ExpressiveSteppedOffsetSlider
 import app.expressiveclock.ui.rememberWallTicker
 import app.expressiveclock.ui.sheets.alarmSoundTitle
 import app.expressiveclock.ui.sheets.rememberAlarmSoundSelector
@@ -130,6 +133,7 @@ private val format24 = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 fun PrayersScreen(
     prayerSettings: PrayerSettings,
     onUpdatePrayer: (PrayerName, (PrayerConfig) -> PrayerConfig) -> Unit,
+    onUpdateDuha: ((PrayerConfig) -> PrayerConfig) -> Unit = {},
     onAdjustHijriOffset: (Int) -> Unit,
     onOpenLocationPicker: () -> Unit,
     contentPadding: PaddingValues,
@@ -152,7 +156,7 @@ fun PrayersScreen(
         MuslimWorldLeagueCalculator.hijriDateText(today, prayerSettings.hijriDayOffset)
     }
     val hijriArabicText = remember(today, prayerSettings.hijriDayOffset) {
-        MuslimWorldLeagueCalculator.hijriDateArabicText(today, prayerSettings.hijriDayOffset)
+        MuslimWorldLeagueCalculator.fullDateArabicText(today, prayerSettings.hijriDayOffset)
     }
     val gregorianText = remember(today) {
         MuslimWorldLeagueCalculator.gregorianDateText(today)
@@ -306,11 +310,16 @@ fun PrayersScreen(
                     val isNext = nextPrayer.prayer == prayer && nextPrayer.date == today
                     val isExpanded = expandedPrayer == prayer.name
                     PrayerRowCard(
-                        prayer = prayer,
-                        label = prayer.displayLabel(today),
+                        testTagKey = prayer.name.lowercase(),
+                        icon = prayerIcon(prayer),
+                        label = prayer.displayArabicLabel(today),
                         timeText = formatLocalTime(schedule.timeFor(prayer), use24h),
                         config = config,
-                        isNext = isNext,
+                        isHighlighted = isNext,
+                        useTertiaryHighlight = false,
+                        badgeText = "Next".takeIf { isNext },
+                        subtitlePrefix = null,
+                        showDnd = true,
                         expanded = isExpanded,
                         dndAccessGranted = dndAccessGranted,
                         onToggleExpand = {
@@ -325,10 +334,25 @@ fun PrayersScreen(
                         val nowTime = now.toLocalTime()
                         val duhaEnd = schedule.timeFor(PrayerName.DHUHR).minusMinutes(10)
                         val isDuhaNow = !nowTime.isBefore(schedule.duha) && nowTime.isBefore(duhaEnd)
-                        DuhaRowCard(
+                        val isExpanded = expandedPrayer == "duha"
+                        PrayerRowCard(
+                            testTagKey = "duha",
+                            icon = Icons.Outlined.WbSunny,
+                            label = "الضحى",
                             timeText = formatLocalTime(schedule.duha, use24h),
-                            sunriseText = formatLocalTime(schedule.sunrise, use24h),
-                            isNow = isDuhaNow,
+                            config = prayerSettings.duhaConfig,
+                            isHighlighted = isDuhaNow,
+                            useTertiaryHighlight = true,
+                            badgeText = "Now".takeIf { isDuhaNow },
+                            subtitlePrefix = "Sunrise ${formatLocalTime(schedule.sunrise, use24h)} + 15 min",
+                            showDnd = false,
+                            expanded = isExpanded,
+                            dndAccessGranted = dndAccessGranted,
+                            onToggleExpand = {
+                                expandedPrayer = if (isExpanded) null else "duha"
+                            },
+                            onUpdate = onUpdateDuha,
+                            onRequestDndAccess = openDndSettings,
                         )
                     }
                 }
@@ -445,26 +469,12 @@ private fun PrayerWidgetPreviewCard(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Image(
-                                    bitmap = moonBitmap,
-                                    contentDescription = "Current moon phase",
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    text = gregorianShortDate,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    maxLines = 1,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
+                            Image(
+                                bitmap = moonBitmap,
+                                contentDescription = "Current moon phase",
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
                             val styledHijriArabic = remember(hijriArabicDate) {
                                 app.expressiveclock.widget.arabicWithWesternDigits(
                                     text = hijriArabicDate,
@@ -476,7 +486,7 @@ private fun PrayerWidgetPreviewCard(
                             Text(
                                 text = styledHijriArabic,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 20.sp,
+                                fontSize = 15.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = TextStyle(
@@ -682,127 +692,17 @@ private fun DndPermissionBanner(onGrantClick: () -> Unit) {
 }
 
 @Composable
-private fun DuhaRowCard(
-    timeText: String,
-    sunriseText: String,
-    isNow: Boolean,
-) {
-    val containerColor by animateColorAsState(
-        targetValue = if (isNow) {
-            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        animationSpec = tween(200),
-        label = "duhaCardBg",
-    )
-
-    Surface(
-        color = containerColor,
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (isNow) Modifier.border(
-                    1.dp,
-                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
-                    RoundedCornerShape(24.dp),
-                ) else Modifier,
-            )
-            .testTag("prayer_card_duha"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isNow) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
-                        else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.WbSunny,
-                    contentDescription = null,
-                    tint = if (isNow) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-
-            Spacer(Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Duha",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "الضحى",
-                        fontFamily = ArabicHijriFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = TextStyle(
-                            textDirection = TextDirection.Rtl,
-                            fontSynthesis = FontSynthesis.None,
-                        ),
-                    )
-                    if (isNow) {
-                        Spacer(Modifier.width(8.dp))
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiary,
-                            shape = RoundedCornerShape(8.dp),
-                        ) {
-                            Text(
-                                text = "Now",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onTertiary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = "Sunrise $sunriseText + 15 min",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Text(
-                text = timeText,
-                fontFamily = ClockFace.family(20f, 92f, 500),
-                fontWeight = FontWeight(500),
-                fontSize = 20.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontFeatureSettings = "tnum",
-                    fontSynthesis = FontSynthesis.None,
-                ),
-            )
-        }
-    }
-}
-
-@Composable
 private fun PrayerRowCard(
-    prayer: PrayerName,
+    testTagKey: String,
+    icon: ImageVector,
     label: String,
     timeText: String,
     config: PrayerConfig,
-    isNext: Boolean,
+    isHighlighted: Boolean,
+    useTertiaryHighlight: Boolean,
+    badgeText: String?,
+    subtitlePrefix: String?,
+    showDnd: Boolean,
     expanded: Boolean,
     dndAccessGranted: Boolean,
     onToggleExpand: () -> Unit,
@@ -810,22 +710,42 @@ private fun PrayerRowCard(
     onRequestDndAccess: () -> Unit,
 ) {
     val context = LocalContext.current
-    val mainSoundTitle by produceState("Default", config.soundUri) {
-        value = withContext(Dispatchers.IO) { alarmSoundTitle(context, config.soundUri) }
+    val defaultPrayerUri = remember(context) { defaultPrayerSoundUri(context) }
+    val defaultPrayerLabel = "Default prayer alert"
+    val mainSoundTitle by produceState(defaultPrayerLabel, config.soundUri) {
+        value = withContext(Dispatchers.IO) { alarmSoundTitle(context, config.soundUri, defaultPrayerLabel) }
     }
-    val preSoundTitle by produceState("Default", config.preAlertSoundUri) {
-        value = withContext(Dispatchers.IO) { alarmSoundTitle(context, config.preAlertSoundUri) }
+    val preSoundTitle by produceState(defaultPrayerLabel, config.preAlertSoundUri) {
+        value = withContext(Dispatchers.IO) { alarmSoundTitle(context, config.preAlertSoundUri, defaultPrayerLabel) }
     }
-    val pickMainSound = rememberAlarmSoundSelector(config.soundUri) { chosen ->
+    val pickMainSound = rememberAlarmSoundSelector(
+        sound = config.soundUri,
+        defaultTitle = defaultPrayerLabel,
+        defaultSubtitle = "Built-in prayer alert sound",
+        defaultSourceLabel = "Built-in alert",
+        defaultPreviewUri = defaultPrayerUri,
+        pageTitle = "Prayer Sound",
+    ) { chosen ->
         onUpdate { it.copy(soundUri = chosen) }
     }
-    val pickPreSound = rememberAlarmSoundSelector(config.preAlertSoundUri) { chosen ->
+    val pickPreSound = rememberAlarmSoundSelector(
+        sound = config.preAlertSoundUri,
+        defaultTitle = defaultPrayerLabel,
+        defaultSubtitle = "Built-in prayer alert sound",
+        defaultSourceLabel = "Built-in alert",
+        defaultPreviewUri = defaultPrayerUri,
+        pageTitle = "Reminder Sound",
+    ) { chosen ->
         onUpdate { it.copy(preAlertSoundUri = chosen) }
     }
 
+    val highlightAccent = if (useTertiaryHighlight) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+    val highlightContainer = if (useTertiaryHighlight) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
+    val onHighlightAccent = if (useTertiaryHighlight) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary
+
     val containerColor by animateColorAsState(
         targetValue = when {
-            isNext -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            isHighlighted -> highlightContainer.copy(alpha = 0.48f)
             expanded -> MaterialTheme.colorScheme.surfaceContainerHigh
             else -> MaterialTheme.colorScheme.surfaceContainerLow
         },
@@ -839,20 +759,21 @@ private fun PrayerRowCard(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (isNext) Modifier.border(
+                if (isHighlighted) Modifier.border(
                     1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    highlightAccent.copy(alpha = 0.35f),
                     RoundedCornerShape(24.dp),
                 ) else Modifier,
             ),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggleExpand)
                     .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp)
-                    .testTag("prayer_card_${prayer.name.lowercase()}"),
+                    .testTag("prayer_card_$testTagKey"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -860,15 +781,15 @@ private fun PrayerRowCard(
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(
-                            if (isNext) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            if (isHighlighted) highlightAccent.copy(alpha = 0.16f)
                             else MaterialTheme.colorScheme.surfaceContainerHighest,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = prayerIcon(prayer),
+                        imageVector = icon,
                         contentDescription = null,
-                        tint = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (isHighlighted) highlightAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -879,42 +800,54 @@ private fun PrayerRowCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = ArabicHijriFontFamily,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 18.sp,
                             color = MaterialTheme.colorScheme.onSurface,
+                            style = TextStyle(
+                                textDirection = TextDirection.Rtl,
+                                fontSynthesis = FontSynthesis.None,
+                            ),
                         )
-                        if (isNext) {
+                        if (badgeText != null) {
                             Spacer(Modifier.width(8.dp))
                             Surface(
-                                color = MaterialTheme.colorScheme.primary,
+                                color = highlightAccent,
                                 shape = RoundedCornerShape(8.dp),
                             ) {
                                 Text(
-                                    text = "Next",
+                                    text = badgeText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = onHighlightAccent,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
                             }
                         }
                     }
                     val summaryParts = buildList {
+                        if (subtitlePrefix != null) add(subtitlePrefix)
                         if (config.enabled) {
                             add(mainSoundTitle)
-                            if (config.preAlertEnabled) add("-${config.preAlertMinutes} min")
-                            if (config.dndEnabled) add("DND ${config.dndDurationMinutes}m")
+                            if (config.preAlertEnabled) add(formatPrayerOffsetCompact(config.preAlertMinutes))
+                            if (showDnd && config.dndEnabled) {
+                                add("DND ${formatPrayerOffsetCompact(config.dndStartMinutes)}→${formatPrayerOffsetCompact(config.dndEndMinutes)}")
+                            }
                         } else {
                             add("Muted")
                         }
                     }
                     Text(
                         text = summaryParts.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            textDirection = TextDirection.Ltr,
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+
+                Spacer(Modifier.width(8.dp))
 
                 Text(
                     text = timeText,
@@ -925,6 +858,7 @@ private fun PrayerRowCard(
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFeatureSettings = "tnum",
                         fontSynthesis = FontSynthesis.None,
+                        textDirection = TextDirection.Ltr,
                     ),
                 )
 
@@ -933,7 +867,7 @@ private fun PrayerRowCard(
                 Switch(
                     checked = config.enabled,
                     onCheckedChange = { checked -> onUpdate { it.copy(enabled = checked) } },
-                    modifier = Modifier.testTag("prayer_switch_${prayer.name.lowercase()}"),
+                    modifier = Modifier.testTag("prayer_switch_$testTagKey"),
                 )
 
                 Icon(
@@ -965,7 +899,7 @@ private fun PrayerRowCard(
                         title = "Prayer sound",
                         subtitle = mainSoundTitle,
                         onClick = pickMainSound,
-                        testTag = "prayer_sound_${prayer.name.lowercase()}",
+                        testTag = "prayer_sound_$testTagKey",
                     )
 
                     // 2. Pre-prayer reminder (5, 10, 15, or 20 min before) with separate sound
@@ -1005,112 +939,170 @@ private fun PrayerRowCard(
                                     onCheckedChange = { checked ->
                                         onUpdate { it.copy(preAlertEnabled = checked) }
                                     },
-                                    modifier = Modifier.testTag("prayer_pre_switch_${prayer.name.lowercase()}"),
+                                    modifier = Modifier.testTag("prayer_pre_switch_$testTagKey"),
                                 )
                             }
 
                             AnimatedVisibility(visible = config.preAlertEnabled) {
+                                var previewPreMinutes by remember(config.preAlertMinutes) {
+                                    mutableStateOf(config.preAlertMinutes)
+                                }
+                                val reminderLabel = when {
+                                    previewPreMinutes < 0 -> "Reminder sound (${-previewPreMinutes} min before)"
+                                    previewPreMinutes > 0 -> "Reminder sound ($previewPreMinutes min after)"
+                                    else -> "Reminder sound (at prayer time)"
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        PRE_ALERT_OPTIONS.forEach { minutes ->
-                                            FilterChip(
-                                                selected = config.preAlertMinutes == minutes,
-                                                onClick = {
-                                                    onUpdate { it.copy(preAlertMinutes = minutes) }
-                                                },
-                                                label = { Text("$minutes min") },
-                                                colors = FilterChipDefaults.filterChipColors(),
-                                                modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .testTag("prayer_pre_${prayer.name.lowercase()}_$minutes"),
+                                        Text(
+                                            text = formatPrayerOffsetDescription(previewPreMinutes),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            shape = RoundedCornerShape(10.dp),
+                                        ) {
+                                            Text(
+                                                text = formatPrayerOffset(previewPreMinutes),
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    textDirection = TextDirection.Ltr,
+                                                ),
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                             )
                                         }
                                     }
+                                    ExpressiveSteppedOffsetSlider(
+                                        minutes = config.preAlertMinutes,
+                                        onMinutesChange = { minutes ->
+                                            previewPreMinutes = minutes
+                                            onUpdate { it.copy(preAlertMinutes = minutes) }
+                                        },
+                                        onPreviewChange = { previewPreMinutes = it },
+                                        accessibilityLabel = "Pre-prayer alert offset for $label",
+                                        testTag = "prayer_pre_slider_$testTagKey",
+                                    )
                                     SoundPickerRow(
                                         icon = Icons.Outlined.MusicNote,
-                                        title = "Reminder sound (${config.preAlertMinutes} min before)",
+                                        title = reminderLabel,
                                         subtitle = preSoundTitle,
                                         onClick = pickPreSound,
-                                        testTag = "prayer_pre_sound_${prayer.name.lowercase()}",
+                                        testTag = "prayer_pre_sound_$testTagKey",
                                     )
                                 }
                             }
                         }
                     }
 
-                    // 3. Do Not Disturb mode during prayer time
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                    // 3. Do Not Disturb mode during obligatory prayer times (not shown for Duha)
+                    if (showDnd) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    Icons.Outlined.DoNotDisturbOn,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Do Not Disturb",
-                                        style = MaterialTheme.typography.titleSmall,
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.DoNotDisturbOn,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
                                     )
-                                    Text(
-                                        text = "Silence device during $label",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Do Not Disturb",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        Text(
+                                            text = "Silence device during $label",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = config.dndEnabled,
+                                        onCheckedChange = { checked ->
+                                            onUpdate { it.copy(dndEnabled = checked) }
+                                        },
+                                        modifier = Modifier.testTag("prayer_dnd_switch_$testTagKey"),
                                     )
                                 }
-                                Switch(
-                                    checked = config.dndEnabled,
-                                    onCheckedChange = { checked ->
-                                        onUpdate { it.copy(dndEnabled = checked) }
-                                    },
-                                    modifier = Modifier.testTag("prayer_dnd_switch_${prayer.name.lowercase()}"),
-                                )
-                            }
 
-                            AnimatedVisibility(visible = config.dndEnabled) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        DND_DURATION_OPTIONS.forEach { minutes ->
-                                            FilterChip(
-                                                selected = config.dndDurationMinutes == minutes,
-                                                onClick = {
-                                                    onUpdate { it.copy(dndDurationMinutes = minutes) }
-                                                },
-                                                label = { Text("$minutes min") },
-                                                modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .testTag("prayer_dnd_${prayer.name.lowercase()}_$minutes"),
-                                            )
-                                        }
+                                AnimatedVisibility(visible = config.dndEnabled) {
+                                    var previewStart by remember(config.dndStartMinutes) {
+                                        mutableStateOf(config.dndStartMinutes)
                                     }
-                                    if (!dndAccessGranted) {
-                                        TextButton(
-                                            onClick = onRequestDndAccess,
-                                            modifier = Modifier.heightIn(min = 48.dp),
+                                    var previewEnd by remember(config.dndEndMinutes) {
+                                        mutableStateOf(config.dndEndMinutes)
+                                    }
+                                    val durationMin = (previewEnd - previewStart).coerceAtLeast(5)
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
-                                            Text("Grant Do Not Disturb permission")
+                                            Text(
+                                                text = "$durationMin min window",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = RoundedCornerShape(10.dp),
+                                            ) {
+                                                Text(
+                                                    text = "${formatPrayerOffset(previewStart)} → ${formatPrayerOffset(previewEnd)}",
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        textDirection = TextDirection.Ltr,
+                                                    ),
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                )
+                                            }
+                                        }
+                                        ExpressiveSteppedOffsetRangeSlider(
+                                            startMinutes = config.dndStartMinutes,
+                                            endMinutes = config.dndEndMinutes,
+                                            onRangeChange = { start, end ->
+                                                previewStart = start
+                                                previewEnd = end
+                                                onUpdate {
+                                                    it.copy(
+                                                        dndStartMinutes = start,
+                                                        dndEndMinutes = end,
+                                                    )
+                                                }
+                                            },
+                                            onPreviewChange = { start, end ->
+                                                previewStart = start
+                                                previewEnd = end
+                                            },
+                                            accessibilityLabel = "Do Not Disturb window for $label",
+                                            testTag = "prayer_dnd_slider_$testTagKey",
+                                        )
+                                        if (!dndAccessGranted) {
+                                            TextButton(
+                                                onClick = onRequestDndAccess,
+                                                modifier = Modifier.heightIn(min = 48.dp),
+                                            ) {
+                                                Text("Grant Do Not Disturb permission")
+                                            }
                                         }
                                     }
                                 }
@@ -1119,6 +1111,7 @@ private fun PrayerRowCard(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1152,12 +1145,16 @@ private fun SoundPickerRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    textDirection = TextDirection.Ltr,
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    textDirection = TextDirection.Ltr,
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

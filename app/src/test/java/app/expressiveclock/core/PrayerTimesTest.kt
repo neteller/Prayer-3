@@ -68,6 +68,20 @@ class PrayerTimesTest {
     }
 
     @Test
+    fun fullDateArabicTextIncludesArabicGregorianAndWesternDigits() {
+        val date = LocalDate.of(2026, 12, 27)
+        val full = MuslimWorldLeagueCalculator.fullDateArabicText(date)
+        assertTrue("Full Arabic date should contain 'الأحد': $full", full.contains("الأحد"))
+        assertTrue("Full Arabic date should contain 'الموافق لـ': $full", full.contains("الموافق لـ"))
+        assertTrue("Full Arabic date should contain '27 ديسمبر 2026': $full", full.contains("27 ديسمبر 2026"))
+        assertTrue("Full Arabic date should contain Western Hijri year 1448: $full", full.contains("1448"))
+        assertTrue("Full Arabic date should not contain Arabic-Indic digits: $full", full.none { it in '\u0660'..'\u0669' })
+
+        val hijriOnly = MuslimWorldLeagueCalculator.fullDateArabicText(date, includeGregorian = false)
+        assertTrue("Hijri-only Arabic date should omit 'الموافق لـ': $hijriOnly", !hijriOnly.contains("الموافق لـ"))
+    }
+
+    @Test
     fun dailyPrayerProgressTracksPrayersBetweenAnchors() {
         val location = PrayerLocation("Algiers", "Algeria", 36.7538, 3.0588, "Africa/Algiers")
         val date = LocalDate.of(2026, 12, 20)
@@ -97,6 +111,16 @@ class PrayerTimesTest {
             location = PrayerLocation("Paris", "France", 48.8566, 2.3522, "Europe/Paris"),
             hijriDayOffset = -1,
             dndPreviousFilter = 2,
+            duhaConfig = PrayerConfig(
+                enabled = true,
+                soundUri = "content://media/external/audio/duha",
+                preAlertEnabled = true,
+                preAlertMinutes = -10,
+                preAlertSoundUri = "content://media/external/audio/duha_pre",
+                dndEnabled = false,
+                dndStartMinutes = 0,
+                dndEndMinutes = 15,
+            ),
             configs = PrayerName.entries.associateWith { prayer ->
                 if (prayer == PrayerName.FAJR) {
                     PrayerConfig(
@@ -106,17 +130,19 @@ class PrayerTimesTest {
                         preAlertMinutes = 15,
                         preAlertSoundUri = "content://media/external/audio/456",
                         dndEnabled = true,
-                        dndDurationMinutes = 20,
+                        dndStartMinutes = -5,
+                        dndEndMinutes = 20,
                     )
                 } else {
                     PrayerConfig(
                         enabled = false,
                         soundUri = SILENT,
                         preAlertEnabled = true,
-                        preAlertMinutes = 5,
+                        preAlertMinutes = -5,
                         preAlertSoundUri = null,
                         dndEnabled = false,
-                        dndDurationMinutes = 10,
+                        dndStartMinutes = 0,
+                        dndEndMinutes = 10,
                     )
                 }
             },
@@ -125,5 +151,47 @@ class PrayerTimesTest {
         val encoded = encodePrayerSettings(original)
         val decoded = parsePrayerSettings(encoded)
         assertEquals(original, decoded)
+    }
+
+    @Test
+    fun legacyPrayerSettingsMigrateToSignedOffsetsAndDndWindow() {
+        val legacyJson = """
+            {
+              "hijriOffset": 0,
+              "configs": {
+                "FAJR": {
+                  "enabled": true,
+                  "preEnabled": true,
+                  "preMin": 15,
+                  "dnd": true,
+                  "dndMin": 20
+                }
+              },
+              "duha": {
+                "enabled": true,
+                "preEnabled": true,
+                "preMin": 10
+              }
+            }
+        """.trimIndent()
+        val parsed = parsePrayerSettings(legacyJson)
+        val fajr = parsed.configFor(PrayerName.FAJR)
+        assertEquals(-15, fajr.preAlertMinutes)
+        assertEquals(0, fajr.dndStartMinutes)
+        assertEquals(20, fajr.dndEndMinutes)
+        assertEquals(20, fajr.dndDurationMinutes)
+        assertEquals(-10, parsed.duhaConfig.preAlertMinutes)
+    }
+
+    @Test
+    fun prayerOffsetSnappingAndFormattingCoverNegativeZeroAndPositive() {
+        assertEquals(-30, snapPrayerOffset(-42))
+        assertEquals(-15, snapPrayerOffset(-13))
+        assertEquals(0, snapPrayerOffset(2))
+        assertEquals(15, snapPrayerOffset(14))
+        assertEquals(30, snapPrayerOffset(99))
+        assertEquals("-10 min", formatPrayerOffset(-10))
+        assertEquals("0 min", formatPrayerOffset(0))
+        assertEquals("+20 min", formatPrayerOffset(20))
     }
 }

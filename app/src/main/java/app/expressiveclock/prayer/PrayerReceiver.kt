@@ -35,6 +35,15 @@ class PrayerReceiver : BroadcastReceiver() {
                         val preMin = intent.getIntExtra(PrayerScheduler.EXTRA_PRE_MINUTES, 10)
                         handlePreAlert(app, store, prayer, preMin)
                     }
+                    PrayerScheduler.ACTION_DUHA_TIME -> handleDuhaTime(app, store)
+                    PrayerScheduler.ACTION_DUHA_PRE_ALERT -> {
+                        val preMin = intent.getIntExtra(PrayerScheduler.EXTRA_PRE_MINUTES, 10)
+                        handleDuhaPreAlert(app, store, preMin)
+                    }
+                    PrayerScheduler.ACTION_PRAYER_DND_START -> {
+                        val prayer = parsePrayer(intent.getStringExtra(PrayerScheduler.EXTRA_PRAYER_NAME)) ?: return@launch
+                        handleDndStart(app, store, prayer)
+                    }
                     PrayerScheduler.ACTION_PRAYER_DND_END -> handleDndEnd(app, store)
                     PrayerScheduler.ACTION_PRAYER_DAILY_REFRESH -> {
                         val settings = store.prayerSettingsNow()
@@ -52,7 +61,7 @@ class PrayerReceiver : BroadcastReceiver() {
         val settings = store.prayerSettingsNow()
         val config = settings.configFor(prayer)
         val now = ZonedDateTime.now(settings.resolvedLocation().zone())
-        val label = prayer.displayLabel(now.toLocalDate())
+        val label = prayer.displayArabicLabel(now.toLocalDate())
 
         // Always re-arm next day's occurrence and update widget immediately.
         PrayerScheduler.scheduleAll(context, settings, now.plusSeconds(2))
@@ -60,7 +69,8 @@ class PrayerReceiver : BroadcastReceiver() {
 
         if (!config.enabled) return
 
-        if (config.dndEnabled) {
+        val startDndNow = config.dndEnabled && config.dndStartMinutes == 0
+        if (startDndNow) {
             enableDnd(context, store, config.dndDurationMinutes)
         }
 
@@ -71,7 +81,7 @@ class PrayerReceiver : BroadcastReceiver() {
                 Intent(context, AlarmService::class.java)
                     .setAction(AlarmService.ACTION_START_PRAYER)
                     .putExtra(AlarmService.EXTRA_PRAYER_TITLE, label)
-                    .putExtra(AlarmService.EXTRA_PRAYER_SUBTITLE, if (config.dndEnabled) "Prayer time · Do Not Disturb on" else "Prayer time")
+                    .putExtra(AlarmService.EXTRA_PRAYER_SUBTITLE, if (startDndNow) "Prayer time · Do Not Disturb on" else "Prayer time")
                     .putExtra(AlarmService.EXTRA_PRAYER_SOUND, soundUri)
                     .putExtra(AlarmService.EXTRA_PRAYER_VIBRATE, true),
             )
@@ -82,24 +92,81 @@ class PrayerReceiver : BroadcastReceiver() {
         val settings = store.prayerSettingsNow()
         val config = settings.configFor(prayer)
         val now = ZonedDateTime.now(settings.resolvedLocation().zone())
-        val label = prayer.displayLabel(now.toLocalDate())
+        val label = prayer.displayArabicLabel(now.toLocalDate())
 
         PrayerScheduler.scheduleAll(context, settings, now.plusSeconds(2))
 
         if (!config.enabled || !config.preAlertEnabled) return
 
+        val (title, subtitle) = reminderNotificationText(label, preMinutes)
         val preSound = config.preAlertSoundUri
         if (preSound != SILENT) {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, AlarmService::class.java)
                     .setAction(AlarmService.ACTION_START_PRAYER)
-                    .putExtra(AlarmService.EXTRA_PRAYER_TITLE, "$label in $preMinutes min")
-                    .putExtra(AlarmService.EXTRA_PRAYER_SUBTITLE, "Upcoming prayer reminder")
+                    .putExtra(AlarmService.EXTRA_PRAYER_TITLE, title)
+                    .putExtra(AlarmService.EXTRA_PRAYER_SUBTITLE, subtitle)
                     .putExtra(AlarmService.EXTRA_PRAYER_SOUND, preSound)
                     .putExtra(AlarmService.EXTRA_PRAYER_VIBRATE, true),
             )
         }
+    }
+
+    private suspend fun handleDuhaTime(context: Context, store: ClockStore) {
+        val settings = store.prayerSettingsNow()
+        val config = settings.duhaConfig
+        val now = ZonedDateTime.now(settings.resolvedLocation().zone())
+        PrayerScheduler.scheduleAll(context, settings, now.plusSeconds(2))
+        if (!config.enabled) return
+        val soundUri = config.soundUri
+        if (soundUri != SILENT) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AlarmService::class.java)
+                    .setAction(AlarmService.ACTION_START_PRAYER)
+                    .putExtra(AlarmService.EXTRA_PRAYER_TITLE, "الضحى")
+                    .putExtra(AlarmService.EXTRA_PRAYER_SUBTITLE, "Prayer time")
+                    .putExtra(AlarmService.EXTRA_PRAYER_SOUND, soundUri)
+                    .putExtra(AlarmService.EXTRA_PRAYER_VIBRATE, true),
+            )
+        }
+    }
+
+    private suspend fun handleDuhaPreAlert(context: Context, store: ClockStore, preMinutes: Int) {
+        val settings = store.prayerSettingsNow()
+        val config = settings.duhaConfig
+        val now = ZonedDateTime.now(settings.resolvedLocation().zone())
+        PrayerScheduler.scheduleAll(context, settings, now.plusSeconds(2))
+        if (!config.enabled || !config.preAlertEnabled) return
+        val (title, subtitle) = reminderNotificationText("الضحى", preMinutes)
+        val preSound = config.preAlertSoundUri
+        if (preSound != SILENT) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AlarmService::class.java)
+                    .setAction(AlarmService.ACTION_START_PRAYER)
+                    .putExtra(AlarmService.EXTRA_PRAYER_TITLE, title)
+                    .putExtra(AlarmService.EXTRA_PRAYER_SUBTITLE, subtitle)
+                    .putExtra(AlarmService.EXTRA_PRAYER_SOUND, preSound)
+                    .putExtra(AlarmService.EXTRA_PRAYER_VIBRATE, true),
+            )
+        }
+    }
+
+    private suspend fun handleDndStart(context: Context, store: ClockStore, prayer: PrayerName) {
+        val settings = store.prayerSettingsNow()
+        val config = settings.configFor(prayer)
+        val now = ZonedDateTime.now(settings.resolvedLocation().zone())
+        PrayerScheduler.scheduleAll(context, settings, now.plusSeconds(2))
+        if (!config.enabled || !config.dndEnabled) return
+        enableDnd(context, store, config.dndDurationMinutes)
+    }
+
+    private fun reminderNotificationText(label: String, offsetMinutes: Int): Pair<String, String> = when {
+        offsetMinutes < 0 -> "$label in ${-offsetMinutes} min" to "Upcoming prayer reminder"
+        offsetMinutes > 0 -> "$label +$offsetMinutes min" to "After prayer reminder"
+        else -> label to "Prayer time reminder"
     }
 
     private suspend fun enableDnd(context: Context, store: ClockStore, durationMinutes: Int) {

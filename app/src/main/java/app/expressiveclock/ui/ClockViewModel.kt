@@ -439,6 +439,14 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         PrayerCompactWidgetProvider.refreshAll(ctx)
     }
 
+    fun updateDuhaConfig(transform: (PrayerConfig) -> PrayerConfig) = viewModelScope.launch {
+        val updated = store.updatePrayerSettings { current ->
+            val nextConfig = transform(current.duhaConfig).copy(dndEnabled = false)
+            current.copy(duhaConfig = nextConfig)
+        }
+        PrayerScheduler.scheduleAll(ctx, updated)
+    }
+
     fun updateHijriOffset(offset: Int) = viewModelScope.launch {
         val updated = store.updatePrayerSettings { it.copy(hijriDayOffset = offset.coerceIn(-2, 2)) }
         PrayerCompactWidgetProvider.refreshAll(ctx)

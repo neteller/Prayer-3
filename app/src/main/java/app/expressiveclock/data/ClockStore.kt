@@ -17,11 +17,13 @@ import app.expressiveclock.core.normalizedSchedule
 import app.expressiveclock.core.ClockTimer
 import app.expressiveclock.core.Lap
 import app.expressiveclock.core.Stopwatch
-import app.expressiveclock.core.PRE_ALERT_OPTIONS
+import app.expressiveclock.core.PRAYER_OFFSET_MAX
+import app.expressiveclock.core.PRAYER_OFFSET_STEP
 import app.expressiveclock.core.PrayerConfig
 import app.expressiveclock.core.PrayerLocation
 import app.expressiveclock.core.PrayerName
 import app.expressiveclock.core.PrayerSettings
+import app.expressiveclock.core.snapPrayerOffset
 import app.expressiveclock.core.TimerState
 import app.expressiveclock.core.WorldCity
 import app.expressiveclock.ui.theme.Palette
@@ -776,12 +778,23 @@ internal fun encodePrayerSettings(s: PrayerSettings): String = JSONObject().appl
             .put("enabled", c.enabled)
             .apply { c.soundUri?.let { put("sound", it) } }
             .put("preEnabled", c.preAlertEnabled)
-            .put("preMin", if (c.preAlertMinutes in PRE_ALERT_OPTIONS) c.preAlertMinutes else 10)
+            .put("signedPre", true)
+            .put("preMin", snapPrayerOffset(c.preAlertMinutes))
             .apply { c.preAlertSoundUri?.let { put("preSound", it) } }
             .put("dnd", c.dndEnabled)
-            .put("dndMin", c.dndDurationMinutes.coerceIn(5, 120)))
+            .put("dndStart", snapPrayerOffset(c.dndStartMinutes))
+            .put("dndEnd", snapPrayerOffset(c.dndEndMinutes))
+            .put("dndMin", c.dndDurationMinutes))
     }
     put("configs", cfgObj)
+    val d = s.duhaConfig
+    put("duha", JSONObject()
+        .put("enabled", d.enabled)
+        .apply { d.soundUri?.let { put("sound", it) } }
+        .put("preEnabled", d.preAlertEnabled)
+        .put("signedPre", true)
+        .put("preMin", snapPrayerOffset(d.preAlertMinutes))
+        .apply { d.preAlertSoundUri?.let { put("preSound", it) } })
 }.toString()
 
 internal fun parsePrayerSettings(raw: String): PrayerSettings = runCatching {
@@ -800,22 +813,59 @@ internal fun parsePrayerSettings(raw: String): PrayerSettings = runCatching {
             )
         } else null
     }
+    fun parsePreMinutes(obj: JSONObject): Int {
+        val rawMin = obj.optInt("preMin", -10)
+        val signed = if (obj.optBoolean("signedPre", false)) rawMin else -kotlin.math.abs(rawMin)
+        return snapPrayerOffset(signed)
+    }
+    fun parseDndWindow(obj: JSONObject): Pair<Int, Int> {
+        if (obj.has("dndStart") && obj.has("dndEnd")) {
+            val start = snapPrayerOffset(obj.optInt("dndStart", 0))
+                .coerceAtMost(PRAYER_OFFSET_MAX - PRAYER_OFFSET_STEP)
+            val end = snapPrayerOffset(obj.optInt("dndEnd", 15))
+                .coerceIn(start + PRAYER_OFFSET_STEP, PRAYER_OFFSET_MAX)
+            return start to end
+        }
+        val legacyDuration = snapPrayerOffset(obj.optInt("dndMin", 15))
+            .coerceIn(PRAYER_OFFSET_STEP, PRAYER_OFFSET_MAX)
+        return 0 to legacyDuration
+    }
     val cfgObj = o.optJSONObject("configs")
     val configs = PrayerName.entries.associateWith { prayer ->
         val c = cfgObj?.optJSONObject(prayer.name)
-        if (c == null) PrayerConfig() else PrayerConfig(
-            enabled = c.optBoolean("enabled", true),
-            soundUri = c.optString("sound").takeIf { it.isNotEmpty() },
-            preAlertEnabled = c.optBoolean("preEnabled", false),
-            preAlertMinutes = c.optInt("preMin", 10).takeIf { it in PRE_ALERT_OPTIONS } ?: 10,
-            preAlertSoundUri = c.optString("preSound").takeIf { it.isNotEmpty() },
-            dndEnabled = c.optBoolean("dnd", false),
-            dndDurationMinutes = c.optInt("dndMin", 15).coerceIn(5, 120),
+        if (c == null) PrayerConfig() else {
+            val (dndStart, dndEnd) = parseDndWindow(c)
+            PrayerConfig(
+                enabled = c.optBoolean("enabled", true),
+                soundUri = c.optString("sound").takeIf { it.isNotEmpty() },
+                preAlertEnabled = c.optBoolean("preEnabled", false),
+                preAlertMinutes = parsePreMinutes(c),
+                preAlertSoundUri = c.optString("preSound").takeIf { it.isNotEmpty() },
+                dndEnabled = c.optBoolean("dnd", false),
+                dndStartMinutes = dndStart,
+                dndEndMinutes = dndEnd,
+            )
+        }
+    }
+    val d = o.optJSONObject("duha")
+    val duhaConfig = if (d == null) {
+        PrayerConfig(enabled = false, dndEnabled = false)
+    } else {
+        PrayerConfig(
+            enabled = d.optBoolean("enabled", false),
+            soundUri = d.optString("sound").takeIf { it.isNotEmpty() },
+            preAlertEnabled = d.optBoolean("preEnabled", false),
+            preAlertMinutes = parsePreMinutes(d),
+            preAlertSoundUri = d.optString("preSound").takeIf { it.isNotEmpty() },
+            dndEnabled = false,
+            dndStartMinutes = 0,
+            dndEndMinutes = 15,
         )
     }
     PrayerSettings(
         location = loc,
         configs = configs,
+        duhaConfig = duhaConfig,
         hijriDayOffset = o.optInt("hijriOffset", 0).coerceIn(-2, 2),
         dndPreviousFilter = if (o.has("dndPrevFilter") && !o.isNull("dndPrevFilter")) o.optInt("dndPrevFilter") else null,
     )

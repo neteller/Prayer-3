@@ -20,8 +20,36 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.tan
 
-val PRE_ALERT_OPTIONS = listOf(5, 10, 15, 20)
-val DND_DURATION_OPTIONS = listOf(10, 15, 20, 30)
+const val PRAYER_OFFSET_MIN = -30
+const val PRAYER_OFFSET_MAX = 30
+const val PRAYER_OFFSET_STEP = 5
+val PRAYER_OFFSET_OPTIONS: List<Int> = (PRAYER_OFFSET_MIN..PRAYER_OFFSET_MAX step PRAYER_OFFSET_STEP).toList()
+
+fun snapPrayerOffset(value: Int): Int {
+    val clamped = value.coerceIn(PRAYER_OFFSET_MIN, PRAYER_OFFSET_MAX)
+    val steps = ((clamped - PRAYER_OFFSET_MIN).toFloat() / PRAYER_OFFSET_STEP).roundToInt()
+    return (PRAYER_OFFSET_MIN + steps * PRAYER_OFFSET_STEP).coerceIn(PRAYER_OFFSET_MIN, PRAYER_OFFSET_MAX)
+}
+
+fun snapPrayerOffset(value: Float): Int = snapPrayerOffset(value.roundToInt())
+
+fun formatPrayerOffset(minutes: Int): String = when {
+    minutes < 0 -> "$minutes min"
+    minutes > 0 -> "+$minutes min"
+    else -> "0 min"
+}
+
+fun formatPrayerOffsetCompact(minutes: Int): String = when {
+    minutes < 0 -> "${minutes}m"
+    minutes > 0 -> "+${minutes}m"
+    else -> "0m"
+}
+
+fun formatPrayerOffsetDescription(minutes: Int): String = when {
+    minutes < 0 -> "${-minutes} min before"
+    minutes > 0 -> "$minutes min after"
+    else -> "At prayer time"
+}
 
 enum class PrayerName(
     val label: String,
@@ -44,17 +72,21 @@ enum class PrayerName(
 
 data class PrayerConfig(
     val enabled: Boolean = true,
-    /** Null = device default alarm sound; [app.expressiveclock.data.SILENT] = silent; else content URI. */
+    /** Null = bundled default prayer alert sound; [app.expressiveclock.data.SILENT] = silent; else content URI. */
     val soundUri: String? = null,
     val preAlertEnabled: Boolean = false,
-    /** Minutes before the prayer: one of 5, 10, 15, 20. */
-    val preAlertMinutes: Int = 10,
+    /** Signed offset in minutes relative to the prayer time (-30..+30; negative = before, positive = after). */
+    val preAlertMinutes: Int = -10,
     /** Independent sound URI for the pre-prayer reminder. */
     val preAlertSoundUri: String? = null,
     val dndEnabled: Boolean = false,
-    /** How long Do Not Disturb stays active starting at the prayer time. */
-    val dndDurationMinutes: Int = 15,
-)
+    /** Signed start offset in minutes relative to the prayer time (-30..+30). */
+    val dndStartMinutes: Int = 0,
+    /** Signed end offset in minutes relative to the prayer time (-30..+30). */
+    val dndEndMinutes: Int = 15,
+) {
+    val dndDurationMinutes: Int get() = (dndEndMinutes - dndStartMinutes).coerceAtLeast(PRAYER_OFFSET_STEP)
+}
 
 data class PrayerLocation(
     val city: String,
@@ -69,6 +101,7 @@ data class PrayerLocation(
 data class PrayerSettings(
     val location: PrayerLocation? = null,
     val configs: Map<PrayerName, PrayerConfig> = PrayerName.entries.associateWith { PrayerConfig() },
+    val duhaConfig: PrayerConfig = PrayerConfig(enabled = false, dndEnabled = false),
     val hijriDayOffset: Int = 0,
     /** Saved interruption filter to restore after a prayer DND window ends. */
     val dndPreviousFilter: Int? = null,
@@ -139,6 +172,46 @@ object MuslimWorldLeagueCalculator {
         "شَوَّال",
         "ذُو القَعْدَة",
         "ذُو الحِجَّة",
+    )
+
+    private val arabicPlainWeekdays = mapOf(
+        DayOfWeek.MONDAY to "الاثنين",
+        DayOfWeek.TUESDAY to "الثلاثاء",
+        DayOfWeek.WEDNESDAY to "الأربعاء",
+        DayOfWeek.THURSDAY to "الخميس",
+        DayOfWeek.FRIDAY to "الجمعة",
+        DayOfWeek.SATURDAY to "السبت",
+        DayOfWeek.SUNDAY to "الأحد",
+    )
+
+    private val arabicPlainHijriMonths = listOf(
+        "محرم",
+        "صفر",
+        "ربيع الأول",
+        "ربيع الثاني",
+        "جمادى الأولى",
+        "جمادى الآخرة",
+        "رجب",
+        "شعبان",
+        "رمضان",
+        "شوال",
+        "ذو القعدة",
+        "ذو الحجة",
+    )
+
+    private val arabicGregorianMonths = listOf(
+        "يناير",
+        "فبراير",
+        "مارس",
+        "أبريل",
+        "مايو",
+        "يونيو",
+        "يوليو",
+        "أغسطس",
+        "سبتمبر",
+        "أكتوبر",
+        "نوفمبر",
+        "ديسمبر",
     )
 
     fun calculate(
@@ -235,6 +308,30 @@ object MuslimWorldLeagueCalculator {
             val year = hijri.get(ChronoField.YEAR)
             "$weekday، $day $month $year"
         }.getOrElse { gregorianShortFormatter.format(adjusted) }
+    }
+
+    /**
+     * Full Arabic date line with Western (0-9) digits, e.g.:
+     * `السبت؛ 16 رجب 1448 الموافق لـ 27 ديسمبر 2026`
+     */
+    fun fullDateArabicText(
+        date: LocalDate,
+        offsetDays: Int = 0,
+        includeGregorian: Boolean = true,
+    ): String {
+        val adjusted = date.plusDays(offsetDays.toLong())
+        val weekday = arabicPlainWeekdays.getValue(date.dayOfWeek)
+        val hijriPart = runCatching {
+            val hijri = HijrahDate.from(adjusted)
+            val day = hijri.get(ChronoField.DAY_OF_MONTH)
+            val month = arabicPlainHijriMonths[(hijri.get(ChronoField.MONTH_OF_YEAR) - 1).coerceIn(0, 11)]
+            val year = hijri.get(ChronoField.YEAR)
+            "$weekday؛ $day $month $year"
+        }.getOrElse { "" }
+        if (!includeGregorian) return hijriPart.ifEmpty { gregorianShortFormatter.format(adjusted) }
+        val gregMonth = arabicGregorianMonths[(date.monthValue - 1).coerceIn(0, 11)]
+        val gregPart = "${date.dayOfMonth} $gregMonth ${date.year}"
+        return if (hijriPart.isNotEmpty()) "$hijriPart الموافق لـ $gregPart" else "$weekday؛ $gregPart"
     }
 
     fun gregorianDateText(date: LocalDate): String = gregorianFormatter.format(date)

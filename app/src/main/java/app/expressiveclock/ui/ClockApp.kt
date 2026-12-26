@@ -679,6 +679,7 @@ fun ClockApp(
                         PrayersScreen(
                             prayerSettings = prayerSettings,
                             onUpdatePrayer = vm::updatePrayerConfig,
+                            onUpdateDuha = vm::updateDuhaConfig,
                             onAdjustHijriOffset = vm::updateHijriOffset,
                             onOpenLocationPicker = { showPrayerLocationSheet = true },
                             contentPadding = edgeToEdge,

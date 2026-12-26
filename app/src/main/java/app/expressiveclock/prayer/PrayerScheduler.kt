@@ -17,6 +17,9 @@ import java.time.ZonedDateTime
 object PrayerScheduler {
     const val ACTION_PRAYER_TIME = "app.expressiveclock.PRAYER_TIME"
     const val ACTION_PRAYER_PRE_ALERT = "app.expressiveclock.PRAYER_PRE_ALERT"
+    const val ACTION_DUHA_TIME = "app.expressiveclock.DUHA_TIME"
+    const val ACTION_DUHA_PRE_ALERT = "app.expressiveclock.DUHA_PRE_ALERT"
+    const val ACTION_PRAYER_DND_START = "app.expressiveclock.PRAYER_DND_START"
     const val ACTION_PRAYER_DND_END = "app.expressiveclock.PRAYER_DND_END"
     const val ACTION_PRAYER_DAILY_REFRESH = "app.expressiveclock.PRAYER_DAILY_REFRESH"
 
@@ -24,9 +27,12 @@ object PrayerScheduler {
     const val EXTRA_PRE_MINUTES = "preMinutes"
 
     private const val BASE_PRAYER_CODE = 70_000
+    private const val CODE_DUHA_TIME = 70_100
     private const val BASE_PRE_CODE = 71_000
+    private const val CODE_DUHA_PRE = 71_100
     private const val CODE_DND_END = 72_000
     private const val CODE_DAILY_REFRESH = 72_100
+    private const val BASE_DND_START_CODE = 72_200
 
     fun scheduleAll(context: Context, settings: PrayerSettings, now: ZonedDateTime = ZonedDateTime.now()) {
         val manager = context.getSystemService<AlarmManager>() ?: return
@@ -42,6 +48,7 @@ object PrayerScheduler {
             val config = settings.configFor(prayer)
             cancelPrayer(context, manager, prayer)
             cancelPreAlert(context, manager, prayer)
+            cancelDndStart(context, manager, prayer)
 
             if (config.enabled) {
                 val prayerAt = todaySchedule.zonedTimeFor(prayer)
@@ -55,8 +62,8 @@ object PrayerScheduler {
                 )
 
                 if (config.preAlertEnabled) {
-                    val preToday = todaySchedule.zonedTimeFor(prayer).minusMinutes(config.preAlertMinutes.toLong())
-                    val preTomorrow = tomorrowSchedule.zonedTimeFor(prayer).minusMinutes(config.preAlertMinutes.toLong())
+                    val preToday = todaySchedule.zonedTimeFor(prayer).plusMinutes(config.preAlertMinutes.toLong())
+                    val preTomorrow = tomorrowSchedule.zonedTimeFor(prayer).plusMinutes(config.preAlertMinutes.toLong())
                     val preAt = preToday.takeIf { it.isAfter(localNow) } ?: preTomorrow
                     scheduleExact(
                         context = context,
@@ -71,6 +78,54 @@ object PrayerScheduler {
                         ),
                     )
                 }
+
+                if (config.dndEnabled && config.dndStartMinutes != 0) {
+                    val dndStartToday = todaySchedule.zonedTimeFor(prayer).plusMinutes(config.dndStartMinutes.toLong())
+                    val dndStartTomorrow = tomorrowSchedule.zonedTimeFor(prayer).plusMinutes(config.dndStartMinutes.toLong())
+                    val dndStartAt = dndStartToday.takeIf { it.isAfter(localNow) } ?: dndStartTomorrow
+                    scheduleRefresh(
+                        manager = manager,
+                        triggerMillis = dndStartAt.toInstant().toEpochMilli(),
+                        pi = prayerPendingIntent(
+                            context,
+                            prayer,
+                            ACTION_PRAYER_DND_START,
+                            BASE_DND_START_CODE + prayer.ordinal,
+                        ),
+                    )
+                }
+            }
+        }
+
+        // Schedule optional Duha alarm and pre-prayer alert (no DND mode).
+        manager.cancel(duhaPendingIntent(context, ACTION_DUHA_TIME, CODE_DUHA_TIME))
+        manager.cancel(duhaPendingIntent(context, ACTION_DUHA_PRE_ALERT, CODE_DUHA_PRE))
+        val duhaConfig = settings.duhaConfig
+        if (duhaConfig.enabled) {
+            val duhaToday = todaySchedule.date.atTime(todaySchedule.duha).atZone(zone)
+            val duhaTomorrow = tomorrowSchedule.date.atTime(tomorrowSchedule.duha).atZone(zone)
+            val duhaAt = duhaToday.takeIf { it.isAfter(localNow) } ?: duhaTomorrow
+            scheduleExact(
+                context = context,
+                manager = manager,
+                triggerMillis = duhaAt.toInstant().toEpochMilli(),
+                pi = duhaPendingIntent(context, ACTION_DUHA_TIME, CODE_DUHA_TIME),
+            )
+            if (duhaConfig.preAlertEnabled) {
+                val preToday = duhaToday.plusMinutes(duhaConfig.preAlertMinutes.toLong())
+                val preTomorrow = duhaTomorrow.plusMinutes(duhaConfig.preAlertMinutes.toLong())
+                val preAt = preToday.takeIf { it.isAfter(localNow) } ?: preTomorrow
+                scheduleExact(
+                    context = context,
+                    manager = manager,
+                    triggerMillis = preAt.toInstant().toEpochMilli(),
+                    pi = duhaPendingIntent(
+                        context = context,
+                        action = ACTION_DUHA_PRE_ALERT,
+                        requestCode = CODE_DUHA_PRE,
+                        preMinutes = duhaConfig.preAlertMinutes,
+                    ),
+                )
             }
         }
 
@@ -97,6 +152,10 @@ object PrayerScheduler {
 
     private fun cancelPreAlert(context: Context, manager: AlarmManager, prayer: PrayerName) {
         manager.cancel(prayerPendingIntent(context, prayer, ACTION_PRAYER_PRE_ALERT, BASE_PRE_CODE + prayer.ordinal))
+    }
+
+    private fun cancelDndStart(context: Context, manager: AlarmManager, prayer: PrayerName) {
+        manager.cancel(prayerPendingIntent(context, prayer, ACTION_PRAYER_DND_START, BASE_DND_START_CODE + prayer.ordinal))
     }
 
     private fun scheduleExact(context: Context, manager: AlarmManager, triggerMillis: Long, pi: PendingIntent) {
@@ -135,6 +194,20 @@ object PrayerScheduler {
         Intent(context, PrayerReceiver::class.java)
             .setAction(action)
             .putExtra(EXTRA_PRAYER_NAME, prayer.name)
+            .putExtra(EXTRA_PRE_MINUTES, preMinutes),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun duhaPendingIntent(
+        context: Context,
+        action: String,
+        requestCode: Int,
+        preMinutes: Int = 0,
+    ): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        requestCode,
+        Intent(context, PrayerReceiver::class.java)
+            .setAction(action)
             .putExtra(EXTRA_PRE_MINUTES, preMinutes),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )

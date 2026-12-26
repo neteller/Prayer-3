@@ -136,7 +136,7 @@ class AlarmService : Service() {
         activeAlarmToken.value = null
         activeTimerId.value = null
         foreground(prayerNotification(this, title, subtitle, token), Notifications.ID_PRAYER)
-        if (uri != SILENT) prayerSound.play(uri)
+        if (uri != SILENT) prayerSound.play(uri ?: defaultPrayerSoundUri(this))
         if (shouldVibrate) vibrate(PRAYER_PATTERN, repeat = -1)
         // Safety cap in case a very long audio file never completes or was silent.
         silenceJob = scope.launch {

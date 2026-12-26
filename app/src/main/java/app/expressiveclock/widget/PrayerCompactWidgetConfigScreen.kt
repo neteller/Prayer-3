@@ -180,8 +180,12 @@ fun PrayerCompactWidgetConfigScreen(
     val prayerProgress = remember(now, schedule) {
         MuslimWorldLeagueCalculator.dailyPrayerProgress(now, schedule)
     }
-    val hijriArabic = remember(today, prayerSettings.hijriDayOffset) {
-        MuslimWorldLeagueCalculator.hijriDateArabicText(today, prayerSettings.hijriDayOffset)
+    val hijriArabic = remember(today, prayerSettings.hijriDayOffset, config.showDate) {
+        MuslimWorldLeagueCalculator.fullDateArabicText(
+            date = today,
+            offsetDays = prayerSettings.hijriDayOffset,
+            includeGregorian = config.showDate,
+        )
     }
     val gregorianDate = remember(today) {
         MuslimWorldLeagueCalculator.gregorianDateText(today)
@@ -332,7 +336,7 @@ fun PrayerCompactWidgetConfigScreen(
                 }
 
                 PrayerScaleSliderRow(
-                    title = "Hijri date size",
+                    title = "Date size",
                     value = clampPrayerFontScale(config.prayerDateFontScale),
                     onValueChange = { config = config.copy(prayerDateFontScale = clampPrayerFontScale(it)) },
                     testTag = "prayer_date_font_scale_slider",
@@ -346,7 +350,7 @@ fun PrayerCompactWidgetConfigScreen(
                     steps = 36,
                 )
                 PrayerScaleSliderRow(
-                    title = "Times & Gregorian date size",
+                    title = "Prayer times size",
                     value = clampPrayerFontScale(config.prayerTimeFontScale),
                     onValueChange = { config = config.copy(prayerTimeFontScale = clampPrayerFontScale(it)) },
                     testTag = "prayer_time_font_scale_slider",
@@ -571,28 +575,12 @@ private fun PrayerCompactLivePreview(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showDate) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (showMoon) {
-                            Image(
-                                bitmap = moonBitmap,
-                                contentDescription = "Current moon phase",
-                                modifier = Modifier.size((13f * timeScale.coerceAtMost(1.25f)).dp),
-                            )
-                            Spacer(Modifier.width(5.dp))
-                        }
-                        Text(
-                            text = gregorianDate,
-                            color = dateColor,
-                            fontFamily = fontFamily,
-                            fontWeight = fontWeight,
-                            fontSize = (12f * timeScale).coerceIn(9f, 20f).sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                if (showMoon) {
+                    Image(
+                        bitmap = moonBitmap,
+                        contentDescription = "Current moon phase",
+                        modifier = Modifier.size((13f * dateScale.coerceAtMost(1.25f)).dp),
+                    )
                     Spacer(Modifier.width(6.dp))
                 }
                 val arabicHijriStyled = remember(hijriArabic, fontFamily, fontWeight) {
@@ -606,7 +594,7 @@ private fun PrayerCompactLivePreview(
                 Text(
                     text = arabicHijriStyled,
                     color = dateColor,
-                    fontSize = (18f * dateScale).coerceIn(11f, 30f).sp,
+                    fontSize = (14.5f * dateScale).coerceIn(10f, 26f).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(

@@ -102,8 +102,11 @@ internal object PrayerWidgetArtwork {
         val nextPrayer = MuslimWorldLeagueCalculator.nextPrayer(now, location).takeIf { it.date == today }?.prayer
         val progress = MuslimWorldLeagueCalculator.dailyPrayerProgress(now, schedule)
 
-        val hijriArabic = MuslimWorldLeagueCalculator.hijriDateArabicText(today, settings.hijriDayOffset)
-        val gregorianText = MuslimWorldLeagueCalculator.gregorianDateText(today)
+        val fullDateArabic = MuslimWorldLeagueCalculator.fullDateArabicText(
+            date = today,
+            offsetDays = settings.hijriDayOffset,
+            includeGregorian = config.showDate,
+        )
         val moonPhase = MuslimWorldLeagueCalculator.moonPhaseFraction(today, settings.hijriDayOffset)
 
         val accentColor = config.digitalHourColor?.toInt() ?: colours.accent
@@ -137,31 +140,14 @@ internal object PrayerWidgetArtwork {
         val bottomRowTop = padY + topRowH + horizonGap + horizonH + horizonGap
         val bottomRowH = (h - padY - bottomRowTop).coerceAtLeast(16f)
 
-        // Left: moon + Gregorian date with year (no background pill)
+        // Left: optional moon phase icon; right/remaining width: full Arabic date line
+        // with Western (0-9) digits rendered in the phone's default font.
         var hijriMaxW = innerW
-        if (config.showDate) {
-            val baseGregPx = (when {
-                compact -> 11f
-                tall -> 13.5f
-                else -> 12f
-            }) * density * timeScale
-            val gregPaint = createTextPaint(
-                weight = config.prayerWeight,
-                sizePx = baseGregPx,
-                color = dateColor,
-            )
-            val moonSize = if (config.showDayOfWeek) (min(topRowH * 0.56f, 15f * density * timeScale.coerceAtMost(1.25f))) else 0f
-            val moonGap = if (config.showDayOfWeek) 5f * density else 0f
-            val maxLeftW = innerW * 0.44f
-            val maxGregTextW = (maxLeftW - moonSize - moonGap).coerceAtLeast(24f)
-            fitTextWidth(gregPaint, gregorianText, maxGregTextW)
-
-            val gregW = gregPaint.measureText(gregorianText)
-            val leftW = (moonSize + moonGap + gregW).coerceAtMost(maxLeftW)
-            val rowCy = padY + topRowH / 2f
-
-            var cursorX = padX
-            if (config.showDayOfWeek && moonSize >= 6f) {
+        val rowCy = padY + topRowH / 2f
+        if (config.showDayOfWeek) {
+            val moonSize = min(topRowH * 0.56f, 15f * density * dateScale.coerceAtMost(1.25f))
+            val moonGap = 5f * density
+            if (moonSize >= 6f) {
                 val moonBmp = MoonPhaseBitmap.render(
                     phaseFraction = moonPhase,
                     sizePx = moonSize.toInt().coerceAtLeast(12),
@@ -169,23 +155,19 @@ internal object PrayerWidgetArtwork {
                     shadowColor = ColorUtils.setAlphaComponent(dateColor, 44),
                     rimColor = ColorUtils.setAlphaComponent(accentColor, 140),
                 )
-                canvas.drawBitmap(moonBmp, cursorX, rowCy - moonBmp.height / 2f, null)
-                cursorX += moonBmp.width + moonGap
+                canvas.drawBitmap(moonBmp, padX, rowCy - moonBmp.height / 2f, null)
+                hijriMaxW = (innerW - moonBmp.width - moonGap).coerceAtLeast(innerW * 0.5f)
             }
-            drawCenteredBaselineText(canvas, gregorianText, cursorX, rowCy, gregPaint, alignCenter = false)
-            hijriMaxW = (innerW - leftW - 6f * density).coerceAtLeast(innerW * 0.42f)
         }
 
-        // Right: crisp native-resolution Arabic Hijri date (drawn directly onto the main canvas
-        // to avoid intermediate bitmap resampling or shadow blur on fine strokes and harakat)
         drawCrispArabicHijri(
             context = context,
             canvas = canvas,
-            text = hijriArabic,
+            text = fullDateArabic,
             color = dateColor,
             digitWeight = config.prayerWeight,
             rightX = (w - padX).roundToInt().toFloat(),
-            centerY = padY + topRowH / 2f,
+            centerY = rowCy,
             maxWidthPx = hijriMaxW,
             maxHeightPx = topRowH * 1.04f,
             dateScale = dateScale,
@@ -236,7 +218,7 @@ internal object PrayerWidgetArtwork {
             useArabicLabels = true,
         )
 
-        return bmp to accessibleDescription(hijriArabic, gregorianText, schedule, today, config.showDate)
+        return bmp to accessibleDescription(fullDateArabic, "", schedule, today, showDate = false)
     }
 
     private fun drawPrayerColumns(
