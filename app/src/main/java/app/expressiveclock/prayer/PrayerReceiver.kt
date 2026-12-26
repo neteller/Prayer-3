@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import app.expressiveclock.alarm.AlarmService
 import app.expressiveclock.alarm.Notifications
+import app.expressiveclock.alarm.defaultPrePrayerSoundUri
 import app.expressiveclock.core.PrayerName
 import app.expressiveclock.data.ClockStore
 import app.expressiveclock.data.SILENT
@@ -36,10 +37,6 @@ class PrayerReceiver : BroadcastReceiver() {
                         handlePreAlert(app, store, prayer, preMin)
                     }
                     PrayerScheduler.ACTION_DUHA_TIME -> handleDuhaTime(app, store)
-                    PrayerScheduler.ACTION_DUHA_PRE_ALERT -> {
-                        val preMin = intent.getIntExtra(PrayerScheduler.EXTRA_PRE_MINUTES, 10)
-                        handleDuhaPreAlert(app, store, preMin)
-                    }
                     PrayerScheduler.ACTION_PRAYER_DND_START -> {
                         val prayer = parsePrayer(intent.getStringExtra(PrayerScheduler.EXTRA_PRAYER_NAME)) ?: return@launch
                         handleDndStart(app, store, prayer)
@@ -107,7 +104,7 @@ class PrayerReceiver : BroadcastReceiver() {
                     .setAction(AlarmService.ACTION_START_PRAYER)
                     .putExtra(AlarmService.EXTRA_PRAYER_TITLE, title)
                     .putExtra(AlarmService.EXTRA_PRAYER_SUBTITLE, subtitle)
-                    .putExtra(AlarmService.EXTRA_PRAYER_SOUND, preSound)
+                    .putExtra(AlarmService.EXTRA_PRAYER_SOUND, preSound ?: defaultPrePrayerSoundUri(context))
                     .putExtra(AlarmService.EXTRA_PRAYER_VIBRATE, true),
             )
         }
@@ -128,27 +125,6 @@ class PrayerReceiver : BroadcastReceiver() {
                     .putExtra(AlarmService.EXTRA_PRAYER_TITLE, "الضحى")
                     .putExtra(AlarmService.EXTRA_PRAYER_SUBTITLE, "Prayer time")
                     .putExtra(AlarmService.EXTRA_PRAYER_SOUND, soundUri)
-                    .putExtra(AlarmService.EXTRA_PRAYER_VIBRATE, true),
-            )
-        }
-    }
-
-    private suspend fun handleDuhaPreAlert(context: Context, store: ClockStore, preMinutes: Int) {
-        val settings = store.prayerSettingsNow()
-        val config = settings.duhaConfig
-        val now = ZonedDateTime.now(settings.resolvedLocation().zone())
-        PrayerScheduler.scheduleAll(context, settings, now.plusSeconds(2))
-        if (!config.enabled || !config.preAlertEnabled) return
-        val (title, subtitle) = reminderNotificationText("الضحى", preMinutes)
-        val preSound = config.preAlertSoundUri
-        if (preSound != SILENT) {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, AlarmService::class.java)
-                    .setAction(AlarmService.ACTION_START_PRAYER)
-                    .putExtra(AlarmService.EXTRA_PRAYER_TITLE, title)
-                    .putExtra(AlarmService.EXTRA_PRAYER_SUBTITLE, subtitle)
-                    .putExtra(AlarmService.EXTRA_PRAYER_SOUND, preSound)
                     .putExtra(AlarmService.EXTRA_PRAYER_VIBRATE, true),
             )
         }

@@ -43,8 +43,11 @@ import androidx.compose.ui.unit.sp
 import app.expressiveclock.core.PRAYER_OFFSET_MAX
 import app.expressiveclock.core.PRAYER_OFFSET_MIN
 import app.expressiveclock.core.PRAYER_OFFSET_STEP
+import app.expressiveclock.core.PRE_ALERT_OFFSET_MAX
+import app.expressiveclock.core.PRE_ALERT_OFFSET_MIN
 import app.expressiveclock.core.formatPrayerOffset
 import app.expressiveclock.core.snapPrayerOffset
+import app.expressiveclock.core.snapPreAlertOffset
 import kotlin.math.abs
 
 private val SteppedTrackHeight = 16.dp
@@ -56,6 +59,8 @@ private val SteppedDotRadius = 2.dp
 
 private const val STEP_COUNT = (PRAYER_OFFSET_MAX - PRAYER_OFFSET_MIN) / PRAYER_OFFSET_STEP
 private const val INTERMEDIATE_STEPS = STEP_COUNT - 1
+private const val PRE_ALERT_STEP_COUNT = (PRE_ALERT_OFFSET_MAX - PRE_ALERT_OFFSET_MIN) / PRAYER_OFFSET_STEP
+private const val PRE_ALERT_INTERMEDIATE_STEPS = PRE_ALERT_STEP_COUNT - 1
 
 private data class SteppedTrackColors(
     val activeTrack: Color,
@@ -86,7 +91,7 @@ private fun rememberSteppedTrackColors(): SteppedTrackColors {
 }
 
 /**
- * M3 Expressive single-thumb stepped slider from -30 min to +30 min (5-minute stops)
+ * M3 Expressive single-thumb stepped slider from -30 min to 0 min (5-minute stops)
  * matching the thick dotted capsule track and tall vertical pill thumb visual style.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,18 +107,18 @@ internal fun ExpressiveSteppedOffsetSlider(
     val colors = rememberSteppedTrackColors()
     val haptic = LocalHapticFeedback.current
     var dragMinutes by remember { mutableStateOf<Int?>(null) }
-    val displayMinutes = dragMinutes ?: snapPrayerOffset(minutes)
+    val displayMinutes = dragMinutes ?: snapPreAlertOffset(minutes)
 
     val sliderState = remember {
         SliderState(
             value = displayMinutes.toFloat(),
-            steps = INTERMEDIATE_STEPS,
-            valueRange = PRAYER_OFFSET_MIN.toFloat()..PRAYER_OFFSET_MAX.toFloat(),
+            steps = PRE_ALERT_INTERMEDIATE_STEPS,
+            valueRange = PRE_ALERT_OFFSET_MIN.toFloat()..PRE_ALERT_OFFSET_MAX.toFloat(),
         )
     }
     sliderState.value = displayMinutes.toFloat()
     sliderState.onValueChange = { raw ->
-        val snapped = snapPrayerOffset(raw)
+        val snapped = snapPreAlertOffset(raw)
         if (snapped != displayMinutes) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
@@ -128,7 +133,7 @@ internal fun ExpressiveSteppedOffsetSlider(
         }
     }
 
-    val span = (PRAYER_OFFSET_MAX - PRAYER_OFFSET_MIN).toFloat()
+    val span = (PRE_ALERT_OFFSET_MAX - PRE_ALERT_OFFSET_MIN).toFloat()
 
     Column(modifier = modifier.fillMaxWidth()) {
         Slider(
@@ -150,11 +155,15 @@ internal fun ExpressiveSteppedOffsetSlider(
                 )
             },
             track = { state ->
-                val fraction = ((state.value - PRAYER_OFFSET_MIN) / span).coerceIn(0f, 1f)
-                SteppedSingleTrack(fraction = fraction, colors = colors)
+                val fraction = ((state.value - PRE_ALERT_OFFSET_MIN) / span).coerceIn(0f, 1f)
+                SteppedSingleTrack(
+                    fraction = fraction,
+                    stepCount = PRE_ALERT_STEP_COUNT,
+                    colors = colors,
+                )
             },
         )
-        SteppedOffsetAxisLabels()
+        SteppedOffsetAxisLabels(startLabel = "-30 min", middleLabel = "-15 min", endLabel = "0")
     }
 }
 
@@ -251,7 +260,11 @@ internal fun ExpressiveSteppedOffsetRangeSlider(
 }
 
 @Composable
-private fun SteppedSingleTrack(fraction: Float, colors: SteppedTrackColors) {
+private fun SteppedSingleTrack(
+    fraction: Float,
+    stepCount: Int,
+    colors: SteppedTrackColors,
+) {
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
@@ -307,8 +320,8 @@ private fun SteppedSingleTrack(fraction: Float, colors: SteppedTrackColors) {
 
         // Step stop dots centered inside the outer caps and evenly distributed across all stops.
         val usableWidth = (size.width - 2f * outerR).coerceAtLeast(0f)
-        for (i in 0..STEP_COUNT) {
-            val dotX = outerR + usableWidth * (i / STEP_COUNT.toFloat())
+        for (i in 0..stepCount) {
+            val dotX = outerR + usableWidth * (i / stepCount.toFloat())
             if (abs(dotX - thumbX) < gap + dotR + 0.5.dp.toPx()) continue
             val isActive = (dotX < thumbX) != rtl
             drawCircle(
@@ -386,7 +399,11 @@ private fun SteppedRangeTrack(
 }
 
 @Composable
-private fun SteppedOffsetAxisLabels() {
+private fun SteppedOffsetAxisLabels(
+    startLabel: String = "-30 min",
+    middleLabel: String = "0",
+    endLabel: String = "+30 min",
+) {
     val style = MaterialTheme.typography.labelSmall.copy(
         fontSize = 11.sp,
         textDirection = TextDirection.Ltr,
@@ -398,8 +415,8 @@ private fun SteppedOffsetAxisLabels() {
             .padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text("-30 min", style = style, color = color)
-        Text("0", style = style, color = color)
-        Text("+30 min", style = style, color = color)
+        Text(startLabel, style = style, color = color)
+        Text(middleLabel, style = style, color = color)
+        Text(endLabel, style = style, color = color)
     }
 }

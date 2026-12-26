@@ -441,7 +441,10 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateDuhaConfig(transform: (PrayerConfig) -> PrayerConfig) = viewModelScope.launch {
         val updated = store.updatePrayerSettings { current ->
-            val nextConfig = transform(current.duhaConfig).copy(dndEnabled = false)
+            val nextConfig = transform(current.duhaConfig).copy(
+                preAlertEnabled = false,
+                dndEnabled = false,
+            )
             current.copy(duhaConfig = nextConfig)
         }
         PrayerScheduler.scheduleAll(ctx, updated)

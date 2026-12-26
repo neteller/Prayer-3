@@ -114,12 +114,8 @@ class PrayerTimesTest {
             duhaConfig = PrayerConfig(
                 enabled = true,
                 soundUri = "content://media/external/audio/duha",
-                preAlertEnabled = true,
-                preAlertMinutes = -10,
-                preAlertSoundUri = "content://media/external/audio/duha_pre",
+                preAlertEnabled = false,
                 dndEnabled = false,
-                dndStartMinutes = 0,
-                dndEndMinutes = 15,
             ),
             configs = PrayerName.entries.associateWith { prayer ->
                 if (prayer == PrayerName.FAJR) {
@@ -127,7 +123,7 @@ class PrayerTimesTest {
                         enabled = true,
                         soundUri = "content://media/external/audio/123",
                         preAlertEnabled = true,
-                        preAlertMinutes = 15,
+                        preAlertMinutes = -15,
                         preAlertSoundUri = "content://media/external/audio/456",
                         dndEnabled = true,
                         dndStartMinutes = -5,
@@ -180,7 +176,8 @@ class PrayerTimesTest {
         assertEquals(0, fajr.dndStartMinutes)
         assertEquals(20, fajr.dndEndMinutes)
         assertEquals(20, fajr.dndDurationMinutes)
-        assertEquals(-10, parsed.duhaConfig.preAlertMinutes)
+        assertEquals(false, parsed.duhaConfig.preAlertEnabled)
+        assertEquals(false, parsed.duhaConfig.dndEnabled)
     }
 
     @Test
@@ -190,6 +187,9 @@ class PrayerTimesTest {
         assertEquals(0, snapPrayerOffset(2))
         assertEquals(15, snapPrayerOffset(14))
         assertEquals(30, snapPrayerOffset(99))
+        assertEquals(-30, snapPreAlertOffset(-45))
+        assertEquals(-10, snapPreAlertOffset(-12))
+        assertEquals(0, snapPreAlertOffset(15))
         assertEquals("-10 min", formatPrayerOffset(-10))
         assertEquals("0 min", formatPrayerOffset(0))
         assertEquals("+20 min", formatPrayerOffset(20))

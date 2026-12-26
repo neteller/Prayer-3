@@ -130,6 +130,9 @@ internal class AlarmAudio(private val context: Context, private val looping: Boo
 internal fun defaultPrayerSoundUri(context: Context): String =
     "android.resource://${context.packageName}/${R.raw.prayer_default_alert}"
 
+internal fun defaultPrePrayerSoundUri(context: Context): String =
+    "android.resource://${context.packageName}/${R.raw.pre_prayer_default_alert}"
+
 internal fun alarmPlaybackGain(elapsedMillis: Long, durationMillis: Long): Float {
     if (durationMillis <= 0) return 1f
     val progress = elapsedMillis.coerceIn(0, durationMillis).toFloat() / durationMillis

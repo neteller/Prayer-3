@@ -22,6 +22,8 @@ import kotlin.math.tan
 
 const val PRAYER_OFFSET_MIN = -30
 const val PRAYER_OFFSET_MAX = 30
+const val PRE_ALERT_OFFSET_MIN = -30
+const val PRE_ALERT_OFFSET_MAX = 0
 const val PRAYER_OFFSET_STEP = 5
 val PRAYER_OFFSET_OPTIONS: List<Int> = (PRAYER_OFFSET_MIN..PRAYER_OFFSET_MAX step PRAYER_OFFSET_STEP).toList()
 
@@ -32,6 +34,14 @@ fun snapPrayerOffset(value: Int): Int {
 }
 
 fun snapPrayerOffset(value: Float): Int = snapPrayerOffset(value.roundToInt())
+
+fun snapPreAlertOffset(value: Int): Int {
+    val clamped = value.coerceIn(PRE_ALERT_OFFSET_MIN, PRE_ALERT_OFFSET_MAX)
+    val steps = ((clamped - PRE_ALERT_OFFSET_MIN).toFloat() / PRAYER_OFFSET_STEP).roundToInt()
+    return (PRE_ALERT_OFFSET_MIN + steps * PRAYER_OFFSET_STEP).coerceIn(PRE_ALERT_OFFSET_MIN, PRE_ALERT_OFFSET_MAX)
+}
+
+fun snapPreAlertOffset(value: Float): Int = snapPreAlertOffset(value.roundToInt())
 
 fun formatPrayerOffset(minutes: Int): String = when {
     minutes < 0 -> "$minutes min"
@@ -77,7 +87,7 @@ data class PrayerConfig(
     val preAlertEnabled: Boolean = false,
     /** Signed offset in minutes relative to the prayer time (-30..+30; negative = before, positive = after). */
     val preAlertMinutes: Int = -10,
-    /** Independent sound URI for the pre-prayer reminder. */
+    /** Independent sound URI for the pre-prayer reminder (null = bundled default pre-prayer alert sound). */
     val preAlertSoundUri: String? = null,
     val dndEnabled: Boolean = false,
     /** Signed start offset in minutes relative to the prayer time (-30..+30). */

@@ -97,7 +97,7 @@ object PrayerScheduler {
             }
         }
 
-        // Schedule optional Duha alarm and pre-prayer alert (no DND mode).
+        // Schedule optional Duha alarm only (no pre-prayer alert or DND mode).
         manager.cancel(duhaPendingIntent(context, ACTION_DUHA_TIME, CODE_DUHA_TIME))
         manager.cancel(duhaPendingIntent(context, ACTION_DUHA_PRE_ALERT, CODE_DUHA_PRE))
         val duhaConfig = settings.duhaConfig
@@ -111,22 +111,6 @@ object PrayerScheduler {
                 triggerMillis = duhaAt.toInstant().toEpochMilli(),
                 pi = duhaPendingIntent(context, ACTION_DUHA_TIME, CODE_DUHA_TIME),
             )
-            if (duhaConfig.preAlertEnabled) {
-                val preToday = duhaToday.plusMinutes(duhaConfig.preAlertMinutes.toLong())
-                val preTomorrow = duhaTomorrow.plusMinutes(duhaConfig.preAlertMinutes.toLong())
-                val preAt = preToday.takeIf { it.isAfter(localNow) } ?: preTomorrow
-                scheduleExact(
-                    context = context,
-                    manager = manager,
-                    triggerMillis = preAt.toInstant().toEpochMilli(),
-                    pi = duhaPendingIntent(
-                        context = context,
-                        action = ACTION_DUHA_PRE_ALERT,
-                        requestCode = CODE_DUHA_PRE,
-                        preMinutes = duhaConfig.preAlertMinutes,
-                    ),
-                )
-            }
         }
 
         // Schedule midnight refresh so widgets update Hijri date, moon phase, and Jumaah label promptly.

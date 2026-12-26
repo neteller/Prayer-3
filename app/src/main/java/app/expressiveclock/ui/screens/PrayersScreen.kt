@@ -99,6 +99,7 @@ import androidx.core.content.getSystemService
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.expressiveclock.R
 import app.expressiveclock.alarm.defaultPrayerSoundUri
+import app.expressiveclock.alarm.defaultPrePrayerSoundUri
 import app.expressiveclock.core.DailyPrayerSchedule
 import app.expressiveclock.core.MuslimWorldLeagueCalculator
 import app.expressiveclock.core.PrayerConfig
@@ -319,6 +320,7 @@ fun PrayersScreen(
                         useTertiaryHighlight = false,
                         badgeText = "Next".takeIf { isNext },
                         subtitlePrefix = null,
+                        showPreAlert = true,
                         showDnd = true,
                         expanded = isExpanded,
                         dndAccessGranted = dndAccessGranted,
@@ -345,6 +347,7 @@ fun PrayersScreen(
                             useTertiaryHighlight = true,
                             badgeText = "Now".takeIf { isDuhaNow },
                             subtitlePrefix = "Sunrise ${formatLocalTime(schedule.sunrise, use24h)} + 15 min",
+                            showPreAlert = false,
                             showDnd = false,
                             expanded = isExpanded,
                             dndAccessGranted = dndAccessGranted,
@@ -702,6 +705,7 @@ private fun PrayerRowCard(
     useTertiaryHighlight: Boolean,
     badgeText: String?,
     subtitlePrefix: String?,
+    showPreAlert: Boolean,
     showDnd: Boolean,
     expanded: Boolean,
     dndAccessGranted: Boolean,
@@ -711,12 +715,14 @@ private fun PrayerRowCard(
 ) {
     val context = LocalContext.current
     val defaultPrayerUri = remember(context) { defaultPrayerSoundUri(context) }
+    val defaultPrePrayerUri = remember(context) { defaultPrePrayerSoundUri(context) }
     val defaultPrayerLabel = "Default prayer alert"
+    val defaultPrePrayerLabel = "Default pre-prayer alert"
     val mainSoundTitle by produceState(defaultPrayerLabel, config.soundUri) {
         value = withContext(Dispatchers.IO) { alarmSoundTitle(context, config.soundUri, defaultPrayerLabel) }
     }
-    val preSoundTitle by produceState(defaultPrayerLabel, config.preAlertSoundUri) {
-        value = withContext(Dispatchers.IO) { alarmSoundTitle(context, config.preAlertSoundUri, defaultPrayerLabel) }
+    val preSoundTitle by produceState(defaultPrePrayerLabel, config.preAlertSoundUri) {
+        value = withContext(Dispatchers.IO) { alarmSoundTitle(context, config.preAlertSoundUri, defaultPrePrayerLabel) }
     }
     val pickMainSound = rememberAlarmSoundSelector(
         sound = config.soundUri,
@@ -730,10 +736,10 @@ private fun PrayerRowCard(
     }
     val pickPreSound = rememberAlarmSoundSelector(
         sound = config.preAlertSoundUri,
-        defaultTitle = defaultPrayerLabel,
-        defaultSubtitle = "Built-in prayer alert sound",
-        defaultSourceLabel = "Built-in alert",
-        defaultPreviewUri = defaultPrayerUri,
+        defaultTitle = defaultPrePrayerLabel,
+        defaultSubtitle = "Built-in pre-prayer alert sound",
+        defaultSourceLabel = "Built-in reminder",
+        defaultPreviewUri = defaultPrePrayerUri,
         pageTitle = "Reminder Sound",
     ) { chosen ->
         onUpdate { it.copy(preAlertSoundUri = chosen) }
@@ -828,7 +834,7 @@ private fun PrayerRowCard(
                         if (subtitlePrefix != null) add(subtitlePrefix)
                         if (config.enabled) {
                             add(mainSoundTitle)
-                            if (config.preAlertEnabled) add(formatPrayerOffsetCompact(config.preAlertMinutes))
+                            if (showPreAlert && config.preAlertEnabled) add(formatPrayerOffsetCompact(config.preAlertMinutes))
                             if (showDnd && config.dndEnabled) {
                                 add("DND ${formatPrayerOffsetCompact(config.dndStartMinutes)}→${formatPrayerOffsetCompact(config.dndEndMinutes)}")
                             }
@@ -902,12 +908,13 @@ private fun PrayerRowCard(
                         testTag = "prayer_sound_$testTagKey",
                     )
 
-                    // 2. Pre-prayer reminder (5, 10, 15, or 20 min before) with separate sound
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    // 2. Pre-prayer reminder (-30..0 min) with separate sound (not shown for Duha)
+                    if (showPreAlert) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -998,6 +1005,7 @@ private fun PrayerRowCard(
                                 }
                             }
                         }
+                    }
                     }
 
                     // 3. Do Not Disturb mode during obligatory prayer times (not shown for Duha)
