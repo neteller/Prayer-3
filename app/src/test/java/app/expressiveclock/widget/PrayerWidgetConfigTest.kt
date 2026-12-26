@@ -31,7 +31,7 @@ class PrayerWidgetConfigTest {
             prayerFont = WidgetFontFamily.SERIF,
             prayerWeight = DigitalTypefaceWeight.MEDIUM,
             prayerDateFontScale = 1.25f,
-            prayerLabelFontScale = 2.00f,
+            prayerLabelFontScale = 2.50f,
             prayerTimeFontScale = 1.45f,
         )
 
@@ -40,7 +40,7 @@ class PrayerWidgetConfigTest {
         assertEquals(WidgetFontFamily.SERIF, decoded.prayerFont)
         assertEquals(DigitalTypefaceWeight.MEDIUM, decoded.prayerWeight)
         assertEquals(1.25f, decoded.prayerDateFontScale)
-        assertEquals(2.00f, decoded.prayerLabelFontScale)
+        assertEquals(2.50f, decoded.prayerLabelFontScale)
         assertEquals(1.45f, decoded.prayerTimeFontScale)
     }
 
@@ -70,7 +70,7 @@ class PrayerWidgetConfigTest {
         assertEquals(MAX_PRAYER_FONT_SCALE, clampPrayerFontScale(5.0f))
         assertEquals(MAX_PRAYER_FONT_SCALE, clampPrayerFontScale(MAX_PRAYER_FONT_SCALE))
         assertEquals(MAX_PRAYER_LABEL_SCALE, clampPrayerLabelScale(5.0f))
-        assertEquals(MAX_PRAYER_LABEL_SCALE, clampPrayerLabelScale(2.0f))
+        assertEquals(MAX_PRAYER_LABEL_SCALE, clampPrayerLabelScale(2.5f))
         assertEquals(MIN_PRAYER_FONT_SCALE, clampPrayerLabelScale(0.1f))
         assertEquals(DEFAULT_PRAYER_FONT_SCALE, clampPrayerLabelScale(Float.NaN))
         assertEquals(DEFAULT_PRAYER_FONT_SCALE, clampPrayerFontScale(Float.NaN))

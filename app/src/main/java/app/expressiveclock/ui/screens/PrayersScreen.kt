@@ -300,24 +300,38 @@ fun PrayersScreen(
                 }
             }
 
-            items(PrayerName.entries, key = { it.name }) { prayer ->
-                val config = prayerSettings.configFor(prayer)
-                val isNext = nextPrayer.prayer == prayer && nextPrayer.date == today
-                val isExpanded = expandedPrayer == prayer.name
-                PrayerRowCard(
-                    prayer = prayer,
-                    label = prayer.displayLabel(today),
-                    timeText = formatLocalTime(schedule.timeFor(prayer), use24h),
-                    config = config,
-                    isNext = isNext,
-                    expanded = isExpanded,
-                    dndAccessGranted = dndAccessGranted,
-                    onToggleExpand = {
-                        expandedPrayer = if (isExpanded) null else prayer.name
-                    },
-                    onUpdate = { transform -> onUpdatePrayer(prayer, transform) },
-                    onRequestDndAccess = openDndSettings,
-                )
+            PrayerName.entries.forEach { prayer ->
+                item(key = prayer.name) {
+                    val config = prayerSettings.configFor(prayer)
+                    val isNext = nextPrayer.prayer == prayer && nextPrayer.date == today
+                    val isExpanded = expandedPrayer == prayer.name
+                    PrayerRowCard(
+                        prayer = prayer,
+                        label = prayer.displayLabel(today),
+                        timeText = formatLocalTime(schedule.timeFor(prayer), use24h),
+                        config = config,
+                        isNext = isNext,
+                        expanded = isExpanded,
+                        dndAccessGranted = dndAccessGranted,
+                        onToggleExpand = {
+                            expandedPrayer = if (isExpanded) null else prayer.name
+                        },
+                        onUpdate = { transform -> onUpdatePrayer(prayer, transform) },
+                        onRequestDndAccess = openDndSettings,
+                    )
+                }
+                if (prayer == PrayerName.FAJR) {
+                    item(key = "duha") {
+                        val nowTime = now.toLocalTime()
+                        val duhaEnd = schedule.timeFor(PrayerName.DHUHR).minusMinutes(10)
+                        val isDuhaNow = !nowTime.isBefore(schedule.duha) && nowTime.isBefore(duhaEnd)
+                        DuhaRowCard(
+                            timeText = formatLocalTime(schedule.duha, use24h),
+                            sunriseText = formatLocalTime(schedule.sunrise, use24h),
+                            isNow = isDuhaNow,
+                        )
+                    }
+                }
             }
 
             item(key = "hijri_offset") {
@@ -499,15 +513,15 @@ private fun PrayerWidgetPreviewCard(
                                     center = Offset(startX + span * anchor, cy),
                                 )
                             }
-                            val dotX = startX + span * prayerProgress.coerceIn(0f, 1f)
-                            if (dotX > startX + 1f) {
+                            val dotX = endX - span * prayerProgress.coerceIn(0f, 1f)
+                            if (dotX < endX - 1f) {
                                 drawLine(
                                     brush = Brush.horizontalGradient(
                                         colors = listOf(tertiaryColor.copy(alpha = 0.75f), primaryColor),
-                                        startX = startX,
+                                        startX = endX,
                                         endX = dotX,
                                     ),
-                                    start = Offset(startX, cy),
+                                    start = Offset(endX, cy),
                                     end = Offset(dotX, cy),
                                     strokeWidth = 2.4.dp.toPx(),
                                     cap = StrokeCap.Round,
@@ -531,7 +545,7 @@ private fun PrayerWidgetPreviewCard(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            PrayerName.entries.forEach { prayer ->
+                            PrayerName.entries.reversed().forEach { prayer ->
                                 val active = prayer == nextPrayer
                                 val timeFormatter = format24
                                 Column(
@@ -663,6 +677,121 @@ private fun DndPermissionBanner(onGrantClick: () -> Unit) {
             ) {
                 Text("Allow")
             }
+        }
+    }
+}
+
+@Composable
+private fun DuhaRowCard(
+    timeText: String,
+    sunriseText: String,
+    isNow: Boolean,
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (isNow) {
+            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        animationSpec = tween(200),
+        label = "duhaCardBg",
+    )
+
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isNow) Modifier.border(
+                    1.dp,
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
+                    RoundedCornerShape(24.dp),
+                ) else Modifier,
+            )
+            .testTag("prayer_card_duha"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isNow) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                        else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.WbSunny,
+                    contentDescription = null,
+                    tint = if (isNow) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Duha",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "الضحى",
+                        fontFamily = ArabicHijriFontFamily,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = TextStyle(
+                            textDirection = TextDirection.Rtl,
+                            fontSynthesis = FontSynthesis.None,
+                        ),
+                    )
+                    if (isNow) {
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiary,
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text(
+                                text = "Now",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "Sunrise $sunriseText + 15 min",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Text(
+                text = timeText,
+                fontFamily = ClockFace.family(20f, 92f, 500),
+                fontWeight = FontWeight(500),
+                fontSize = 20.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFeatureSettings = "tnum",
+                    fontSynthesis = FontSynthesis.None,
+                ),
+            )
         }
     }
 }

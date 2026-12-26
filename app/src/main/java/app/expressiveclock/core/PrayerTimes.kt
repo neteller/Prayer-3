@@ -85,6 +85,9 @@ data class DailyPrayerSchedule(
     val sunrise: LocalTime,
     val times: Map<PrayerName, LocalTime>,
 ) {
+    /** Salat al-Duha start time (15 minutes after sunrise). */
+    val duha: LocalTime get() = sunrise.plusMinutes(15)
+
     fun timeFor(prayer: PrayerName): LocalTime = times.getValue(prayer)
     fun zonedTimeFor(prayer: PrayerName): ZonedDateTime = date.atTime(timeFor(prayer)).atZone(zone)
 }

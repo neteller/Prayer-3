@@ -130,10 +130,10 @@ internal object PrayerWidgetArtwork {
 
         // Split vertical space dynamically according to the user's font scales so enlarging
         // either the dates or the prayer rows actually gives that row more room to grow.
-        val topWeight = 0.85f * dateScale.coerceIn(0.65f, 1.60f)
-        val bottomWeight = 1.15f * maxOf(labelScale, timeScale).coerceIn(0.65f, 2.00f)
+        val topWeight = 0.85f * maxOf(dateScale, timeScale * 0.85f).coerceIn(0.65f, 1.60f)
+        val bottomWeight = 1.15f * maxOf(labelScale, timeScale).coerceIn(0.65f, 2.50f)
         val topRowH = (contentH * (topWeight / (topWeight + bottomWeight)))
-            .coerceIn(contentH * 0.24f, contentH * 0.56f)
+            .coerceIn(contentH * 0.20f, contentH * 0.56f)
         val bottomRowTop = padY + topRowH + horizonGap + horizonH + horizonGap
         val bottomRowH = (h - padY - bottomRowTop).coerceAtLeast(16f)
 
@@ -144,13 +144,13 @@ internal object PrayerWidgetArtwork {
                 compact -> 11f
                 tall -> 13.5f
                 else -> 12f
-            }) * density * dateScale
+            }) * density * timeScale
             val gregPaint = createTextPaint(
                 weight = config.prayerWeight,
                 sizePx = baseGregPx,
                 color = dateColor,
             )
-            val moonSize = if (config.showDayOfWeek) (min(topRowH * 0.56f, 15f * density * dateScale.coerceAtMost(1.25f))) else 0f
+            val moonSize = if (config.showDayOfWeek) (min(topRowH * 0.56f, 15f * density * timeScale.coerceAtMost(1.25f))) else 0f
             val moonGap = if (config.showDayOfWeek) 5f * density else 0f
             val maxLeftW = innerW * 0.44f
             val maxGregTextW = (maxLeftW - moonSize - moonGap).coerceAtLeast(24f)
@@ -259,7 +259,7 @@ internal object PrayerWidgetArtwork {
         highlightPill: Boolean,
         useArabicLabels: Boolean = false,
     ) {
-        val prayers = PrayerName.entries
+        val prayers = PrayerName.entries.reversed()
         val colW = width / prayers.size
         val textMaxW = (colW - 3f * density).coerceAtLeast(18f)
 
@@ -641,16 +641,16 @@ internal object PrayerWidgetArtwork {
             canvas.drawCircle(startX + span * anchor, cy, tickRadius, tickPaint)
         }
 
-        val dotX = startX + span * progress.coerceIn(0f, 1f)
-        if (dotX > startX + 1f) {
+        val dotX = endX - span * progress.coerceIn(0f, 1f)
+        if (dotX < endX - 1f) {
             canvas.drawLine(
-                startX,
+                endX,
                 cy,
                 dotX,
                 cy,
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(
-                        startX,
+                        endX,
                         cy,
                         dotX,
                         cy,

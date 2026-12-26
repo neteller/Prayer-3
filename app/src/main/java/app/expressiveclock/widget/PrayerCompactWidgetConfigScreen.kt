@@ -332,7 +332,7 @@ fun PrayerCompactWidgetConfigScreen(
                 }
 
                 PrayerScaleSliderRow(
-                    title = "Dates size",
+                    title = "Hijri date size",
                     value = clampPrayerFontScale(config.prayerDateFontScale),
                     onValueChange = { config = config.copy(prayerDateFontScale = clampPrayerFontScale(it)) },
                     testTag = "prayer_date_font_scale_slider",
@@ -343,10 +343,10 @@ fun PrayerCompactWidgetConfigScreen(
                     onValueChange = { config = config.copy(prayerLabelFontScale = clampPrayerLabelScale(it)) },
                     testTag = "prayer_label_font_scale_slider",
                     maxScale = MAX_PRAYER_LABEL_SCALE,
-                    steps = 26,
+                    steps = 36,
                 )
                 PrayerScaleSliderRow(
-                    title = "Prayer times size",
+                    title = "Times & Gregorian date size",
                     value = clampPrayerFontScale(config.prayerTimeFontScale),
                     onValueChange = { config = config.copy(prayerTimeFontScale = clampPrayerFontScale(it)) },
                     testTag = "prayer_time_font_scale_slider",
@@ -579,7 +579,7 @@ private fun PrayerCompactLivePreview(
                             Image(
                                 bitmap = moonBitmap,
                                 contentDescription = "Current moon phase",
-                                modifier = Modifier.size((13f * dateScale.coerceAtMost(1.2f)).dp),
+                                modifier = Modifier.size((13f * timeScale.coerceAtMost(1.25f)).dp),
                             )
                             Spacer(Modifier.width(5.dp))
                         }
@@ -588,7 +588,7 @@ private fun PrayerCompactLivePreview(
                             color = dateColor,
                             fontFamily = fontFamily,
                             fontWeight = fontWeight,
-                            fontSize = (12f * dateScale).coerceIn(9f, 18f).sp,
+                            fontSize = (12f * timeScale).coerceIn(9f, 20f).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -642,15 +642,15 @@ private fun PrayerCompactLivePreview(
                         center = Offset(startX + span * anchor, cy),
                     )
                 }
-                val dotX = startX + span * prayerProgress.coerceIn(0f, 1f)
-                if (dotX > startX + 1f) {
+                val dotX = endX - span * prayerProgress.coerceIn(0f, 1f)
+                if (dotX < endX - 1f) {
                     drawLine(
                         brush = Brush.horizontalGradient(
                             colors = listOf(tertiaryColor.copy(alpha = 0.75f), accentColor),
-                            startX = startX,
+                            startX = endX,
                             endX = dotX,
                         ),
-                        start = Offset(startX, cy),
+                        start = Offset(endX, cy),
                         end = Offset(dotX, cy),
                         strokeWidth = 2.2.dp.toPx(),
                         cap = StrokeCap.Round,
@@ -674,7 +674,7 @@ private fun PrayerCompactLivePreview(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                PrayerName.entries.forEach { prayer ->
+                PrayerName.entries.reversed().forEach { prayer ->
                     val active = prayer == nextPrayer
                     Column(
                         modifier = Modifier
@@ -697,7 +697,7 @@ private fun PrayerCompactLivePreview(
                             color = dateColor,
                             fontFamily = PrayerArabicFontFamily,
                             fontWeight = FontWeight.Normal,
-                            fontSize = (13f * labelScale).coerceIn(8.5f, 28f).sp,
+                            fontSize = (13f * labelScale).coerceIn(8.5f, 34f).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = TextStyle(
