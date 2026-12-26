@@ -4,16 +4,13 @@ import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -117,7 +114,6 @@ import app.expressiveclock.ui.sheets.rememberAlarmSoundSelector
 import app.expressiveclock.ui.theme.ClockFace
 import app.expressiveclock.widget.MoonPhaseBitmap
 import app.expressiveclock.widget.PrayerCompactWidgetProvider
-import app.expressiveclock.widget.PrayerWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Duration
@@ -164,7 +160,6 @@ fun PrayersScreen(
     val prayerProgress = remember(now.minute, now.hour, schedule) {
         MuslimWorldLeagueCalculator.dailyPrayerProgress(now, schedule)
     }
-    var compactPreview by rememberSaveable { mutableStateOf(false) }
     val moonPhase = remember(today, prayerSettings.hijriDayOffset) {
         MuslimWorldLeagueCalculator.moonPhaseFraction(today, prayerSettings.hijriDayOffset)
     }
@@ -231,11 +226,10 @@ fun PrayersScreen(
                     Column {
                         Text(
                             text = "Prayers",
-                            fontFamily = ClockFace.family(32f, 96f, 600),
-                            fontWeight = FontWeight(600),
+                            fontWeight = FontWeight.Bold,
                             fontSize = 32.sp,
                             color = MaterialTheme.colorScheme.onBackground,
-                            style = MaterialTheme.typography.headlineLarge.copy(fontSynthesis = FontSynthesis.None),
+                            style = MaterialTheme.typography.headlineLarge,
                         )
                         Text(
                             text = "Muslim World League · Fajr 18° · Isha 17°",
@@ -279,29 +273,19 @@ fun PrayersScreen(
             item(key = "widget_preview") {
                 PrayerWidgetPreviewCard(
                     moonBitmap = moonBitmap,
-                    hijriDate = hijriText,
                     hijriArabicDate = hijriArabicText,
-                    gregorianDate = gregorianText,
                     gregorianShortDate = gregorianText,
                     prayerProgress = prayerProgress,
-                    compactMode = compactPreview,
-                    onCompactModeChange = { compactPreview = it },
                     schedule = schedule,
                     today = today,
                     nextPrayer = nextPrayer.prayer.takeIf { nextPrayer.date == today },
                     nextCountdown = formatCountdown(Duration.between(now, nextPrayer.time)),
                     sunriseText = formatLocalTime(schedule.sunrise, use24h),
-                    use24h = use24h,
                     pinSupported = pinWidgetSupported,
                     onPinWidget = {
                         runCatching {
-                            val provider = if (compactPreview) {
-                                PrayerCompactWidgetProvider.component(context)
-                            } else {
-                                PrayerWidgetProvider.component(context)
-                            }
                             AppWidgetManager.getInstance(context).requestPinAppWidget(
-                                provider,
+                                PrayerCompactWidgetProvider.component(context),
                                 null,
                                 null,
                             )
@@ -354,67 +338,30 @@ private val ArabicHijriFontFamily = FontFamily(
 @Composable
 private fun PrayerWidgetPreviewCard(
     moonBitmap: androidx.compose.ui.graphics.ImageBitmap,
-    hijriDate: String,
     hijriArabicDate: String,
-    gregorianDate: String,
     gregorianShortDate: String,
     prayerProgress: Float,
-    compactMode: Boolean,
-    onCompactModeChange: (Boolean) -> Unit,
     schedule: DailyPrayerSchedule,
     today: LocalDate,
     nextPrayer: PrayerName?,
     nextCountdown: String,
     sunriseText: String,
-    use24h: Boolean,
     pinSupported: Boolean,
     onPinWidget: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterChip(
-                selected = !compactMode,
-                onClick = { onCompactModeChange(false) },
-                label = { Text(stringResource(R.string.prayer_widget_style_standard)) },
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("prayer_widget_style_standard"),
-            )
-            FilterChip(
-                selected = compactMode,
-                onClick = { onCompactModeChange(true) },
-                label = { Text(stringResource(R.string.prayer_widget_style_compact)) },
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("prayer_widget_style_compact"),
-            )
-        }
-
         val primaryColor = MaterialTheme.colorScheme.primary
         val tertiaryColor = MaterialTheme.colorScheme.tertiary
         val outlineColor = MaterialTheme.colorScheme.outlineVariant
         val minorColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-        // Matches the home-screen widget formatting (surfaceContainerHigh rounded card + theme roles).
+        // Matches the home-screen 5×1 Arabic prayer widget formatting.
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            AnimatedContent(
-                targetState = compactMode,
-                transitionSpec = {
-                    (fadeIn(tween(220)) + scaleIn(initialScale = 0.98f, animationSpec = tween(220)))
-                        .togetherWith(fadeOut(tween(150)))
-                },
-                label = "prayerWidgetPreviewMode",
-            ) { isCompact ->
-                if (isCompact) {
-                    Column(
+            Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(24.dp))
@@ -508,7 +455,7 @@ private fun PrayerWidgetPreviewCard(
                                 app.expressiveclock.widget.arabicWithWesternDigits(
                                     text = hijriArabicDate,
                                     arabicFont = ArabicHijriFontFamily,
-                                    digitFont = FontFamily.SansSerif,
+                                    digitFont = FontFamily.Default,
                                     digitWeight = FontWeight.Bold,
                                 )
                             }
@@ -631,76 +578,6 @@ private fun PrayerWidgetPreviewCard(
                                 }
                             }
                         }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Image(
-                                bitmap = moonBitmap,
-                                contentDescription = "Current moon phase",
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = hijriDate,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = gregorianDate.uppercase(Locale.getDefault()),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                            )
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            PrayerName.entries.forEach { prayer ->
-                                val active = prayer == nextPrayer
-                                val timeFormatter = format24
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Text(
-                                        text = prayer.displayLabel(today),
-                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = timeFormatter.format(schedule.timeFor(prayer)),
-                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        fontSize = 15.sp,
-                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
 

@@ -42,14 +42,18 @@ object CalligraphicHijriBitmap {
             this.isFakeBoldText = false
         }
 
-        val digitPaint = PrayerWidgetArtwork.createTextPaint(
-            context = context,
-            font = app.expressiveclock.data.WidgetFontFamily.GOOGLE_SANS_NORMAL,
-            weight = app.expressiveclock.data.DigitalTypefaceWeight.BOLD,
-            sizePx = 32f,
-            color = textColor,
-            tabularNumbers = true,
-        )
+        val digitPaint = TextPaint(
+            Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+        ).apply {
+            this.color = textColor
+            this.textSize = 32f
+            this.fontFeatureSettings = "tnum"
+            this.typeface = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                Typeface.create(Typeface.DEFAULT, 700, false)
+            } else {
+                Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+        }
         val spanned = PrayerWidgetArtwork.withWesternDigitFont(text, digitPaint)
 
         val targetH = heightPx.coerceAtLeast(32)

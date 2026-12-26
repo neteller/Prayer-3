@@ -598,7 +598,7 @@ internal fun encodeWidgetConfig(c: WidgetConfig) = JSONObject()
     .put("prayerFont", c.prayerFont.name)
     .put("prayerWeight", c.prayerWeight.name)
     .put("prayerDateScale", clampPrayerFontScale(c.prayerDateFontScale).toDouble())
-    .put("prayerLabelScale", clampPrayerFontScale(c.prayerLabelFontScale).toDouble())
+    .put("prayerLabelScale", clampPrayerLabelScale(c.prayerLabelFontScale).toDouble())
     .put("prayerTimeScale", clampPrayerFontScale(c.prayerTimeFontScale).toDouble())
     .toString()
 
@@ -672,7 +672,7 @@ internal fun parseWidgetConfig(s: String): WidgetConfig = runCatching {
         prayerDateFontScale = clampPrayerFontScale(
             o.optDouble("prayerDateScale", DEFAULT_PRAYER_FONT_SCALE.toDouble()).toFloat()
         ),
-        prayerLabelFontScale = clampPrayerFontScale(
+        prayerLabelFontScale = clampPrayerLabelScale(
             o.optDouble("prayerLabelScale", DEFAULT_PRAYER_FONT_SCALE.toDouble()).toFloat()
         ),
         prayerTimeFontScale = clampPrayerFontScale(

@@ -12,7 +12,6 @@ import app.expressiveclock.core.PrayerName
 import app.expressiveclock.data.ClockStore
 import app.expressiveclock.data.SILENT
 import app.expressiveclock.widget.PrayerCompactWidgetProvider
-import app.expressiveclock.widget.PrayerWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,7 +39,6 @@ class PrayerReceiver : BroadcastReceiver() {
                     PrayerScheduler.ACTION_PRAYER_DAILY_REFRESH -> {
                         val settings = store.prayerSettingsNow()
                         PrayerScheduler.scheduleAll(app, settings)
-                        PrayerWidgetProvider.refreshAll(app)
                         PrayerCompactWidgetProvider.refreshAll(app)
                     }
                 }
@@ -58,7 +56,6 @@ class PrayerReceiver : BroadcastReceiver() {
 
         // Always re-arm next day's occurrence and update widget immediately.
         PrayerScheduler.scheduleAll(context, settings, now.plusSeconds(2))
-        PrayerWidgetProvider.refreshAll(context)
         PrayerCompactWidgetProvider.refreshAll(context)
 
         if (!config.enabled) return

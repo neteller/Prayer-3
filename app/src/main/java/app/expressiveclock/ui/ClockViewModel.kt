@@ -19,7 +19,6 @@ import app.expressiveclock.alarm.TimerScheduler
 import app.expressiveclock.calendar.CalendarReminderScheduler
 import app.expressiveclock.prayer.PrayerScheduler
 import app.expressiveclock.widget.PrayerCompactWidgetProvider
-import app.expressiveclock.widget.PrayerWidgetProvider
 import app.expressiveclock.core.Alarm
 import app.expressiveclock.core.CalendarEvent
 import app.expressiveclock.core.ClockTimer
@@ -195,7 +194,6 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
             HourlyChimeScheduler.sync(ctx, currentSettings)
             PrayerScheduler.scheduleAll(ctx, store.prayerSettingsNow())
             CalendarReminderScheduler.scheduleAll(ctx, store.calendarEventsNow())
-            PrayerWidgetProvider.refreshAll(ctx)
             PrayerCompactWidgetProvider.refreshAll(ctx)
             handleAppVersionUpgradeAndAutoCheck(currentSettings)
         }
@@ -235,7 +233,6 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
                 app.expressiveclock.widget.DigitalClockWidgetProvider.refreshAll(ctx)
             }
             if (prayerWidgetStyleChanged) {
-                PrayerWidgetProvider.refreshAll(ctx)
                 PrayerCompactWidgetProvider.refreshAll(ctx)
             }
             if (backgroundIncrementChanged) TimerScheduler.refreshIncrementLabel(ctx, store)
@@ -430,7 +427,6 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     fun updatePrayerLocation(location: PrayerLocation) = viewModelScope.launch {
         val updated = store.updatePrayerSettings { it.copy(location = location) }
         PrayerScheduler.scheduleAll(ctx, updated)
-        PrayerWidgetProvider.refreshAll(ctx)
         PrayerCompactWidgetProvider.refreshAll(ctx)
     }
 
@@ -440,13 +436,11 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
             current.copy(configs = current.configs + (prayer to nextConfig))
         }
         PrayerScheduler.scheduleAll(ctx, updated)
-        PrayerWidgetProvider.refreshAll(ctx)
         PrayerCompactWidgetProvider.refreshAll(ctx)
     }
 
     fun updateHijriOffset(offset: Int) = viewModelScope.launch {
         val updated = store.updatePrayerSettings { it.copy(hijriDayOffset = offset.coerceIn(-2, 2)) }
-        PrayerWidgetProvider.refreshAll(ctx)
         PrayerCompactWidgetProvider.refreshAll(ctx)
         PrayerScheduler.scheduleAll(ctx, updated)
     }

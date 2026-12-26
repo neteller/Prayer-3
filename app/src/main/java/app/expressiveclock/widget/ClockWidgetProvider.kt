@@ -117,9 +117,8 @@ class ClockWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val analog = manager.getAppWidgetIds(component(context))
             val digital = manager.getAppWidgetIds(DigitalClockWidgetProvider.component(context))
-            val prayerClassic = manager.getAppWidgetIds(PrayerWidgetProvider.component(context))
             val prayerCompact = manager.getAppWidgetIds(PrayerCompactWidgetProvider.component(context))
-            return analog + digital + prayerClassic + prayerCompact
+            return analog + digital + prayerCompact
         }
 
         fun placedIds(context: Context): IntArray =

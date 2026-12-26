@@ -60,8 +60,6 @@
     <string name="position_calibration_description">Fine-tune horizontal &amp; vertical alignment</string>
     <string name="enable_status_bar_overlay">Enable status bar overlay</string>
     <string name="enable_status_bar_overlay_description">Draw above system status bars via Accessibility</string>
-    <string name="prayer_widget_label">Prayer Times</string>
-    <string name="prayer_widget_description">Muslim World League prayer times with Hijri date and moon phase.</string>
     <string name="prayer_moon_phase_description">Current moon phase</string>
     <string name="prayer_times_title">Prayer Times</string>
     <string name="prayer_method_mwl">Muslim World League</string>
@@ -92,8 +90,6 @@
     <string name="prayer_compact_widget_label">Prayer Strip (5×1)</string>
     <string name="prayer_compact_widget_description">Single-row 5×1 prayer widget with Arabic Hijri calligraphy and short date.</string>
     <string name="prayer_compact_hijri_description">Arabic Hijri date</string>
-    <string name="prayer_widget_style_standard">Standard</string>
-    <string name="prayer_widget_style_compact">5×1 Arabic</string>
     <string name="update_section_title">Mises à jour de l\'application</string>
     <string name="update_check_button">Vérifier les mises à jour</string>
     <string name="update_download_install_button">Télécharger et installer</string>

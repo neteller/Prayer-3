@@ -47,44 +47,13 @@ import app.expressiveclock.R
  * Source table: `docs/reference/98-type-scale-tokens-parsed.md`.
  */
 
-/** Weights we instantiate per optical size. Enough that a call-site `fontWeight` override picks a
- *  real cut instead of triggering synthetic bold. */
-private val INSTANTIATED_WEIGHTS = intArrayOf(400, 500, 600, 700)
-
-private val familyCache = HashMap<Int, FontFamily>()
-
-/**
- * A [FontFamily] of Google Sans Flex pinned to one optical size.
- *
- * `opsz` is clamped to the axis range published for the font (6–144); the merged binary we bundle
- * exposes `opsz` 6..144 and `wght` 1..1000 and nothing else, which is exactly the axis set the
- * documented type scale needs, since every style sets `wdth`, `GRAD`, `ROND`, `slnt`, `CRSV`,
- * `FILL` and `HEXP` to their defaults.
- */
-private fun googleSansFlex(opticalSize: Float): FontFamily = familyCache.getOrPut(opticalSize.toInt()) {
-    val opsz = opticalSize.coerceIn(6f, 144f)
-    FontFamily(
-        INSTANTIATED_WEIGHTS.map { w ->
-            Font(
-                resId = R.font.google_sans_flex,
-                weight = FontWeight(w),
-                variationSettings = FontVariation.Settings(
-                    FontVariation.weight(w),
-                    FontVariation.Setting("opsz", opsz),
-                ),
-            )
-        },
-    )
-}
-
-/** Builds one style with its optical size locked to its point size, per the spec's tokens. */
 private fun style(
     size: Int,
     lineHeight: Int,
     weight: Int,
     tracking: Double = 0.0,
 ): TextStyle = TextStyle(
-    fontFamily = googleSansFlex(size.toFloat()),
+    fontFamily = FontFamily.Default,
     fontWeight = FontWeight(weight),
     fontSize = size.sp,
     lineHeight = lineHeight.sp,

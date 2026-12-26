@@ -81,10 +81,15 @@ data class WidgetConfig(
 
 const val MIN_PRAYER_FONT_SCALE = 0.65f
 const val MAX_PRAYER_FONT_SCALE = 1.60f
+const val MAX_PRAYER_LABEL_SCALE = 2.00f
 const val DEFAULT_PRAYER_FONT_SCALE = 1.0f
 
 fun clampPrayerFontScale(value: Float): Float =
     if (value.isFinite()) value.coerceIn(MIN_PRAYER_FONT_SCALE, MAX_PRAYER_FONT_SCALE)
+    else DEFAULT_PRAYER_FONT_SCALE
+
+fun clampPrayerLabelScale(value: Float): Float =
+    if (value.isFinite()) value.coerceIn(MIN_PRAYER_FONT_SCALE, MAX_PRAYER_LABEL_SCALE)
     else DEFAULT_PRAYER_FONT_SCALE
 
 enum class WidgetType(val label: String) {
@@ -94,7 +99,7 @@ enum class WidgetType(val label: String) {
 
 enum class WidgetFontFamily(val label: String, val fontResId: Int) {
     GOOGLE_SANS("Condensed", R.font.google_sans_flex),
-    GOOGLE_SANS_NORMAL("Flex", R.font.google_sans_flex),
+    GOOGLE_SANS_NORMAL("System", 0),
     SERIF("Serif", 0),
     MONOSPACE("Monospace", 0),
     CURSIVE("Cursive", 0),

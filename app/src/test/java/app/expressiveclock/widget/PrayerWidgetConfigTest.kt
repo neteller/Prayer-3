@@ -3,11 +3,13 @@ package app.expressiveclock.widget
 import app.expressiveclock.data.DEFAULT_PRAYER_FONT_SCALE
 import app.expressiveclock.data.DigitalTypefaceWeight
 import app.expressiveclock.data.MAX_PRAYER_FONT_SCALE
+import app.expressiveclock.data.MAX_PRAYER_LABEL_SCALE
 import app.expressiveclock.data.MIN_PRAYER_FONT_SCALE
 import app.expressiveclock.data.WidgetColorSwatch
 import app.expressiveclock.data.WidgetConfig
 import app.expressiveclock.data.WidgetFontFamily
 import app.expressiveclock.data.clampPrayerFontScale
+import app.expressiveclock.data.clampPrayerLabelScale
 import app.expressiveclock.data.encodeWidgetConfig
 import app.expressiveclock.data.parseWidgetConfig
 import org.json.JSONObject
@@ -29,7 +31,7 @@ class PrayerWidgetConfigTest {
             prayerFont = WidgetFontFamily.SERIF,
             prayerWeight = DigitalTypefaceWeight.MEDIUM,
             prayerDateFontScale = 1.25f,
-            prayerLabelFontScale = 0.90f,
+            prayerLabelFontScale = 2.00f,
             prayerTimeFontScale = 1.45f,
         )
 
@@ -38,7 +40,7 @@ class PrayerWidgetConfigTest {
         assertEquals(WidgetFontFamily.SERIF, decoded.prayerFont)
         assertEquals(DigitalTypefaceWeight.MEDIUM, decoded.prayerWeight)
         assertEquals(1.25f, decoded.prayerDateFontScale)
-        assertEquals(0.90f, decoded.prayerLabelFontScale)
+        assertEquals(2.00f, decoded.prayerLabelFontScale)
         assertEquals(1.45f, decoded.prayerTimeFontScale)
     }
 
@@ -67,6 +69,10 @@ class PrayerWidgetConfigTest {
         assertEquals(MIN_PRAYER_FONT_SCALE, clampPrayerFontScale(MIN_PRAYER_FONT_SCALE))
         assertEquals(MAX_PRAYER_FONT_SCALE, clampPrayerFontScale(5.0f))
         assertEquals(MAX_PRAYER_FONT_SCALE, clampPrayerFontScale(MAX_PRAYER_FONT_SCALE))
+        assertEquals(MAX_PRAYER_LABEL_SCALE, clampPrayerLabelScale(5.0f))
+        assertEquals(MAX_PRAYER_LABEL_SCALE, clampPrayerLabelScale(2.0f))
+        assertEquals(MIN_PRAYER_FONT_SCALE, clampPrayerLabelScale(0.1f))
+        assertEquals(DEFAULT_PRAYER_FONT_SCALE, clampPrayerLabelScale(Float.NaN))
         assertEquals(DEFAULT_PRAYER_FONT_SCALE, clampPrayerFontScale(Float.NaN))
         assertEquals(DEFAULT_PRAYER_FONT_SCALE, clampPrayerFontScale(Float.POSITIVE_INFINITY))
         assertEquals(DEFAULT_PRAYER_FONT_SCALE, clampPrayerFontScale(Float.NEGATIVE_INFINITY))
@@ -84,7 +90,7 @@ class PrayerWidgetConfigTest {
         assertEquals(WidgetFontFamily.GOOGLE_SANS_NORMAL, decoded.prayerFont)
         assertEquals(DigitalTypefaceWeight.BOLD, decoded.prayerWeight)
         assertEquals(MIN_PRAYER_FONT_SCALE, decoded.prayerDateFontScale)
-        assertEquals(MAX_PRAYER_FONT_SCALE, decoded.prayerLabelFontScale)
+        assertEquals(MAX_PRAYER_LABEL_SCALE, decoded.prayerLabelFontScale)
         assertEquals(DEFAULT_PRAYER_FONT_SCALE, decoded.prayerTimeFontScale)
     }
 }

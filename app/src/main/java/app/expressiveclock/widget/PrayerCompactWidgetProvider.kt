@@ -28,9 +28,9 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
 /**
- * Second prayer widget: configurable 5×1 single-row strip with moon+Gregorian date pill, voweled
- * Aref Ruqaa Arabic Hijri calligraphy, solar prayer-day progress track, and customizable font
- * family, weight, and date/label/time font scales shared with [PrayerWidgetProvider].
+ * Prayer widget: configurable 5×1 single-row strip with moon+Gregorian date pill, voweled
+ * Arabic Hijri calligraphy, solar prayer-day progress track, and customizable font
+ * family, weight, and date/label/time font scales.
  */
 class PrayerCompactWidgetProvider : AppWidgetProvider() {
 

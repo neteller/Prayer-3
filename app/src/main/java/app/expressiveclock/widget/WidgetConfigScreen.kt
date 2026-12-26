@@ -193,17 +193,7 @@ fun WidgetFontFamily.toComposeFontFamily(weight: Int = 400): FontFamily = when (
             ),
         )
     )
-    WidgetFontFamily.GOOGLE_SANS_NORMAL -> FontFamily(
-        Font(
-            resId = R.font.google_sans_flex,
-            weight = FontWeight(weight.coerceIn(1, 1000)),
-            variationSettings = FontVariation.Settings(
-                FontVariation.Setting("opsz", 144f),
-                FontVariation.Setting("wdth", 100f),
-                FontVariation.Setting("wght", weight.coerceIn(1, 1000).toFloat()),
-            ),
-        )
-    )
+    WidgetFontFamily.GOOGLE_SANS_NORMAL -> FontFamily.Default
     WidgetFontFamily.SERIF -> FontFamily.Serif
     WidgetFontFamily.MONOSPACE -> FontFamily.Monospace
     WidgetFontFamily.CURSIVE -> FontFamily.Cursive
