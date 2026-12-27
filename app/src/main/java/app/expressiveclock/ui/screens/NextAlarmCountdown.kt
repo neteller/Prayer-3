@@ -155,11 +155,10 @@ internal fun rememberNextAlarmDisplay(alarms: List<Alarm>): NextAlarmDisplay? {
 @Composable
 internal fun rememberNextPrayerDisplay(prayerSettings: PrayerSettings?): NextPrayerDisplay? {
     if (prayerSettings == null) return null
-    val location = prayerSettings.resolvedLocation()
-    val clock = rememberCountdownClock(key = location) { now ->
-        MuslimWorldLeagueCalculator.nextPrayer(now, location).time
+    val clock = rememberCountdownClock(key = prayerSettings) { now ->
+        MuslimWorldLeagueCalculator.nextPrayer(now, prayerSettings).time
     }
-    val next = MuslimWorldLeagueCalculator.nextPrayer(clock, location)
+    val next = MuslimWorldLeagueCalculator.nextPrayer(clock, prayerSettings)
     return NextPrayerDisplay(next, Duration.between(clock, next.time))
 }
 

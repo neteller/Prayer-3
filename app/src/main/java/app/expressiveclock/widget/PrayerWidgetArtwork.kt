@@ -99,7 +99,8 @@ internal object PrayerWidgetArtwork {
         val now = ZonedDateTime.now(location.zone())
         val today = now.toLocalDate()
         val schedule = MuslimWorldLeagueCalculator.calculate(today, location.latitude, location.longitude, location.zone())
-        val nextPrayer = MuslimWorldLeagueCalculator.nextPrayer(now, location).takeIf { it.date == today }?.prayer
+            .withAdjustments(settings)
+        val nextPrayer = MuslimWorldLeagueCalculator.nextPrayer(now, settings).takeIf { it.date == today }?.prayer
         val progress = MuslimWorldLeagueCalculator.dailyPrayerProgress(now, schedule)
 
         val fullDateArabic = MuslimWorldLeagueCalculator.fullDateArabicText(

@@ -171,11 +171,12 @@ fun PrayerCompactWidgetConfigScreen(
     val location = prayerSettings.resolvedLocation()
     val now = remember(location) { ZonedDateTime.now(location.zone()) }
     val today = now.toLocalDate()
-    val schedule = remember(today, location) {
+    val schedule = remember(today, prayerSettings) {
         MuslimWorldLeagueCalculator.calculate(today, location.latitude, location.longitude, location.zone())
+            .withAdjustments(prayerSettings)
     }
-    val nextPrayer = remember(now, location) {
-        MuslimWorldLeagueCalculator.nextPrayer(now, location).takeIf { it.date == today }?.prayer
+    val nextPrayer = remember(now, prayerSettings) {
+        MuslimWorldLeagueCalculator.nextPrayer(now, prayerSettings).takeIf { it.date == today }?.prayer
     }
     val prayerProgress = remember(now, schedule) {
         MuslimWorldLeagueCalculator.dailyPrayerProgress(now, schedule)

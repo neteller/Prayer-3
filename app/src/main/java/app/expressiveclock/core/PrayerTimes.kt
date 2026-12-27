@@ -24,6 +24,8 @@ const val PRAYER_OFFSET_MIN = -30
 const val PRAYER_OFFSET_MAX = 30
 const val PRE_ALERT_OFFSET_MIN = -30
 const val PRE_ALERT_OFFSET_MAX = 0
+const val PRAYER_TIME_ADJUST_MIN = -30
+const val PRAYER_TIME_ADJUST_MAX = 30
 const val PRAYER_OFFSET_STEP = 5
 val PRAYER_OFFSET_OPTIONS: List<Int> = (PRAYER_OFFSET_MIN..PRAYER_OFFSET_MAX step PRAYER_OFFSET_STEP).toList()
 
@@ -94,6 +96,8 @@ data class PrayerConfig(
     val dndStartMinutes: Int = 0,
     /** Signed end offset in minutes relative to the prayer time (-30..+30). */
     val dndEndMinutes: Int = 15,
+    /** Manual fine-tuning offset in minutes applied to this prayer's calculated time (-30..+30). */
+    val timeOffsetMinutes: Int = 0,
 ) {
     val dndDurationMinutes: Int get() = (dndEndMinutes - dndStartMinutes).coerceAtLeast(PRAYER_OFFSET_STEP)
 }
@@ -127,12 +131,25 @@ data class DailyPrayerSchedule(
     val zone: ZoneId,
     val sunrise: LocalTime,
     val times: Map<PrayerName, LocalTime>,
+    val duhaOffsetMinutes: Int = 0,
 ) {
-    /** Salat al-Duha start time (15 minutes after sunrise). */
-    val duha: LocalTime get() = sunrise.plusMinutes(15)
+    /** Salat al-Duha start time (15 minutes after sunrise, plus optional manual adjustment). */
+    val duha: LocalTime get() = sunrise.plusMinutes(15L + duhaOffsetMinutes.toLong())
 
     fun timeFor(prayer: PrayerName): LocalTime = times.getValue(prayer)
     fun zonedTimeFor(prayer: PrayerName): ZonedDateTime = date.atTime(timeFor(prayer)).atZone(zone)
+
+    fun withAdjustments(settings: PrayerSettings): DailyPrayerSchedule = copy(
+        times = times.mapValues { (prayer, time) ->
+            time.plusMinutes(
+                settings.configFor(prayer).timeOffsetMinutes
+                    .coerceIn(PRAYER_TIME_ADJUST_MIN, PRAYER_TIME_ADJUST_MAX)
+                    .toLong(),
+            )
+        },
+        duhaOffsetMinutes = settings.duhaConfig.timeOffsetMinutes
+            .coerceIn(PRAYER_TIME_ADJUST_MIN, PRAYER_TIME_ADJUST_MAX),
+    )
 }
 
 data class NextPrayerInfo(
@@ -297,6 +314,21 @@ object MuslimWorldLeagueCalculator {
         }
         val tomorrow = today.plusDays(1)
         val tomorrowSchedule = calculate(tomorrow, location.latitude, location.longitude, zone)
+        return NextPrayerInfo(PrayerName.FAJR, tomorrow, tomorrowSchedule.zonedTimeFor(PrayerName.FAJR))
+    }
+
+    fun nextPrayer(now: ZonedDateTime, settings: PrayerSettings): NextPrayerInfo {
+        val location = settings.resolvedLocation(now.zone)
+        val zone = location.zone()
+        val localNow = now.withZoneSameInstant(zone)
+        val today = localNow.toLocalDate()
+        val todaySchedule = calculate(today, location.latitude, location.longitude, zone).withAdjustments(settings)
+        for (prayer in PrayerName.entries) {
+            val zdt = todaySchedule.zonedTimeFor(prayer)
+            if (zdt.isAfter(localNow)) return NextPrayerInfo(prayer, today, zdt)
+        }
+        val tomorrow = today.plusDays(1)
+        val tomorrowSchedule = calculate(tomorrow, location.latitude, location.longitude, zone).withAdjustments(settings)
         return NextPrayerInfo(PrayerName.FAJR, tomorrow, tomorrowSchedule.zonedTimeFor(PrayerName.FAJR))
     }
 

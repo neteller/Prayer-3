@@ -19,6 +19,8 @@ import app.expressiveclock.core.Lap
 import app.expressiveclock.core.Stopwatch
 import app.expressiveclock.core.PRAYER_OFFSET_MAX
 import app.expressiveclock.core.PRAYER_OFFSET_STEP
+import app.expressiveclock.core.PRAYER_TIME_ADJUST_MAX
+import app.expressiveclock.core.PRAYER_TIME_ADJUST_MIN
 import app.expressiveclock.core.PrayerConfig
 import app.expressiveclock.core.PrayerLocation
 import app.expressiveclock.core.PrayerName
@@ -785,13 +787,15 @@ internal fun encodePrayerSettings(s: PrayerSettings): String = JSONObject().appl
             .put("dnd", c.dndEnabled)
             .put("dndStart", snapPrayerOffset(c.dndStartMinutes))
             .put("dndEnd", snapPrayerOffset(c.dndEndMinutes))
-            .put("dndMin", c.dndDurationMinutes))
+            .put("dndMin", c.dndDurationMinutes)
+            .put("timeOffset", c.timeOffsetMinutes.coerceIn(PRAYER_TIME_ADJUST_MIN, PRAYER_TIME_ADJUST_MAX)))
     }
     put("configs", cfgObj)
     val d = s.duhaConfig
     put("duha", JSONObject()
         .put("enabled", d.enabled)
-        .apply { d.soundUri?.let { put("sound", it) } })
+        .apply { d.soundUri?.let { put("sound", it) } }
+        .put("timeOffset", d.timeOffsetMinutes.coerceIn(PRAYER_TIME_ADJUST_MIN, PRAYER_TIME_ADJUST_MAX)))
 }.toString()
 
 internal fun parsePrayerSettings(raw: String): PrayerSettings = runCatching {
@@ -841,6 +845,7 @@ internal fun parsePrayerSettings(raw: String): PrayerSettings = runCatching {
                 dndEnabled = c.optBoolean("dnd", false),
                 dndStartMinutes = dndStart,
                 dndEndMinutes = dndEnd,
+                timeOffsetMinutes = c.optInt("timeOffset", 0).coerceIn(PRAYER_TIME_ADJUST_MIN, PRAYER_TIME_ADJUST_MAX),
             )
         }
     }
@@ -853,6 +858,7 @@ internal fun parsePrayerSettings(raw: String): PrayerSettings = runCatching {
             soundUri = d.optString("sound").takeIf { it.isNotEmpty() },
             preAlertEnabled = false,
             dndEnabled = false,
+            timeOffsetMinutes = d.optInt("timeOffset", 0).coerceIn(PRAYER_TIME_ADJUST_MIN, PRAYER_TIME_ADJUST_MAX),
         )
     }
     PrayerSettings(

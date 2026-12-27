@@ -42,7 +42,9 @@ object PrayerScheduler {
         val today = localNow.toLocalDate()
         val tomorrow = today.plusDays(1)
         val todaySchedule = MuslimWorldLeagueCalculator.calculate(today, location.latitude, location.longitude, zone)
+            .withAdjustments(settings)
         val tomorrowSchedule = MuslimWorldLeagueCalculator.calculate(tomorrow, location.latitude, location.longitude, zone)
+            .withAdjustments(settings)
 
         PrayerName.entries.forEach { prayer ->
             val config = settings.configFor(prayer)

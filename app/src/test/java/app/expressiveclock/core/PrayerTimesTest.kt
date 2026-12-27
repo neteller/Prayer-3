@@ -116,6 +116,7 @@ class PrayerTimesTest {
                 soundUri = "content://media/external/audio/duha",
                 preAlertEnabled = false,
                 dndEnabled = false,
+                timeOffsetMinutes = 3,
             ),
             configs = PrayerName.entries.associateWith { prayer ->
                 if (prayer == PrayerName.FAJR) {
@@ -128,6 +129,7 @@ class PrayerTimesTest {
                         dndEnabled = true,
                         dndStartMinutes = -5,
                         dndEndMinutes = 20,
+                        timeOffsetMinutes = 5,
                     )
                 } else {
                     PrayerConfig(
@@ -193,5 +195,27 @@ class PrayerTimesTest {
         assertEquals("-10 min", formatPrayerOffset(-10))
         assertEquals("0 min", formatPrayerOffset(0))
         assertEquals("+20 min", formatPrayerOffset(20))
+    }
+
+    @Test
+    fun adjustedScheduleAppliesPrayerAndDuhaOffsets() {
+        val date = LocalDate.of(2026, 12, 18)
+        val zone = ZoneId.of("Africa/Algiers")
+        val base = MuslimWorldLeagueCalculator.calculate(date, 36.7538, 3.0588, zone)
+        val settings = PrayerSettings(
+            duhaConfig = PrayerConfig(enabled = true, timeOffsetMinutes = 3),
+            configs = PrayerName.entries.associateWith { prayer ->
+                when (prayer) {
+                    PrayerName.FAJR -> PrayerConfig(timeOffsetMinutes = 5)
+                    PrayerName.DHUHR -> PrayerConfig(timeOffsetMinutes = -2)
+                    else -> PrayerConfig()
+                }
+            },
+        )
+        val adjusted = base.withAdjustments(settings)
+        assertEquals(base.timeFor(PrayerName.FAJR).plusMinutes(5), adjusted.timeFor(PrayerName.FAJR))
+        assertEquals(base.duha.plusMinutes(3), adjusted.duha)
+        assertEquals(base.timeFor(PrayerName.DHUHR).minusMinutes(2), adjusted.timeFor(PrayerName.DHUHR))
+        assertEquals(base.timeFor(PrayerName.ASR), adjusted.timeFor(PrayerName.ASR))
     }
 }
