@@ -2,14 +2,11 @@ package app.expressiveclock.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -17,7 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,10 +32,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.expressiveclock.core.PRAYER_OFFSET_MAX
 import app.expressiveclock.core.PRAYER_OFFSET_MIN
 import app.expressiveclock.core.PRAYER_OFFSET_STEP
@@ -163,7 +157,6 @@ internal fun ExpressiveSteppedOffsetSlider(
                 )
             },
         )
-        SteppedOffsetAxisLabels(startLabel = "-30 min", middleLabel = "-15 min", endLabel = "0")
     }
 }
 
@@ -255,7 +248,6 @@ internal fun ExpressiveSteppedOffsetRangeSlider(
                 )
             },
         )
-        SteppedOffsetAxisLabels()
     }
 }
 
@@ -395,28 +387,5 @@ private fun SteppedRangeTrack(
                 center = androidx.compose.ui.geometry.Offset(dotX, h / 2f),
             )
         }
-    }
-}
-
-@Composable
-private fun SteppedOffsetAxisLabels(
-    startLabel: String = "-30 min",
-    middleLabel: String = "0",
-    endLabel: String = "+30 min",
-) {
-    val style = MaterialTheme.typography.labelSmall.copy(
-        fontSize = 11.sp,
-        textDirection = TextDirection.Ltr,
-    )
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(startLabel, style = style, color = color)
-        Text(middleLabel, style = style, color = color)
-        Text(endLabel, style = style, color = color)
     }
 }

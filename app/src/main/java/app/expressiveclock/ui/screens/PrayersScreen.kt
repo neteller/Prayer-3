@@ -1,7 +1,6 @@
 package app.expressiveclock.ui.screens
 
 import android.app.NotificationManager
-import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
@@ -48,7 +47,6 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.WbTwilight
-import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -90,6 +88,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -109,8 +108,6 @@ import app.expressiveclock.core.PrayerLocation
 import app.expressiveclock.core.PrayerName
 import app.expressiveclock.core.PrayerSettings
 import app.expressiveclock.core.formatPrayerOffset
-import app.expressiveclock.core.formatPrayerOffsetCompact
-import app.expressiveclock.core.formatPrayerOffsetDescription
 import app.expressiveclock.ui.LocalAlarmCards24Hour
 import app.expressiveclock.ui.components.ExpressiveSteppedOffsetRangeSlider
 import app.expressiveclock.ui.components.ExpressiveSteppedOffsetSlider
@@ -119,10 +116,8 @@ import app.expressiveclock.ui.sheets.alarmSoundTitle
 import app.expressiveclock.ui.sheets.rememberAlarmSoundSelector
 import app.expressiveclock.ui.theme.ClockFace
 import app.expressiveclock.widget.MoonPhaseBitmap
-import app.expressiveclock.widget.PrayerCompactWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -205,12 +200,6 @@ fun PrayersScreen(
         Unit
     }
 
-    val pinWidgetSupported = remember(context) {
-        runCatching {
-            AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported
-        }.getOrDefault(false)
-    }
-
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             state = listState,
@@ -287,18 +276,6 @@ fun PrayersScreen(
                     schedule = schedule,
                     today = today,
                     nextPrayer = nextPrayer.prayer.takeIf { nextPrayer.date == today },
-                    nextCountdown = formatCountdown(Duration.between(now, nextPrayer.time)),
-                    sunriseText = formatLocalTime(schedule.sunrise, use24h),
-                    pinSupported = pinWidgetSupported,
-                    onPinWidget = {
-                        runCatching {
-                            AppWidgetManager.getInstance(context).requestPinAppWidget(
-                                PrayerCompactWidgetProvider.component(context),
-                                null,
-                                null,
-                            )
-                        }
-                    },
                 )
             }
 
@@ -322,7 +299,6 @@ fun PrayersScreen(
                         isHighlighted = isNext,
                         useTertiaryHighlight = false,
                         badgeText = "Next".takeIf { isNext },
-                        subtitlePrefix = null,
                         showPreAlert = true,
                         showDnd = true,
                         expanded = isExpanded,
@@ -349,7 +325,6 @@ fun PrayersScreen(
                             isHighlighted = isDuhaNow,
                             useTertiaryHighlight = true,
                             badgeText = "Now".takeIf { isDuhaNow },
-                            subtitlePrefix = "Sunrise ${formatLocalTime(schedule.sunrise, use24h)} + 15 min",
                             showPreAlert = false,
                             showDnd = false,
                             expanded = isExpanded,
@@ -362,21 +337,6 @@ fun PrayersScreen(
                         )
                     }
                 }
-            }
-
-            item(key = "time_adjustments") {
-                PrayerTimeAdjustmentsCard(
-                    prayerSettings = prayerSettings,
-                    schedule = schedule,
-                    today = today,
-                    use24h = use24h,
-                    onAdjustPrayer = { prayer, offset ->
-                        onUpdatePrayer(prayer) { it.copy(timeOffsetMinutes = offset) }
-                    },
-                    onAdjustDuha = { offset ->
-                        onUpdateDuha { it.copy(timeOffsetMinutes = offset) }
-                    },
-                )
             }
 
             item(key = "hijri_offset") {
@@ -403,10 +363,6 @@ private fun PrayerWidgetPreviewCard(
     schedule: DailyPrayerSchedule,
     today: LocalDate,
     nextPrayer: PrayerName?,
-    nextCountdown: String,
-    sunriseText: String,
-    pinSupported: Boolean,
-    onPinWidget: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val primaryColor = MaterialTheme.colorScheme.primary
@@ -625,45 +581,6 @@ private fun PrayerWidgetPreviewCard(
                         }
             }
         }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Outlined.Schedule,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Next in $nextCountdown · Sunrise $sunriseText",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (pinSupported) {
-                TextButton(
-                    onClick = onPinWidget,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("prayer_pin_widget_button"),
-                ) {
-                    Icon(
-                        Icons.Outlined.Widgets,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add widget")
-                }
-            }
-        }
     }
 }
 
@@ -722,7 +639,6 @@ private fun PrayerRowCard(
     isHighlighted: Boolean,
     useTertiaryHighlight: Boolean,
     badgeText: String?,
-    subtitlePrefix: String?,
     showPreAlert: Boolean,
     showDnd: Boolean,
     expanded: Boolean,
@@ -848,27 +764,6 @@ private fun PrayerRowCard(
                             }
                         }
                     }
-                    val summaryParts = buildList {
-                        if (subtitlePrefix != null) add(subtitlePrefix)
-                        if (config.enabled) {
-                            add(mainSoundTitle)
-                            if (showPreAlert && config.preAlertEnabled) add(formatPrayerOffsetCompact(config.preAlertMinutes))
-                            if (showDnd && config.dndEnabled) {
-                                add("DND ${formatPrayerOffsetCompact(config.dndStartMinutes)}→${formatPrayerOffsetCompact(config.dndEndMinutes)}")
-                            }
-                        } else {
-                            add("Muted")
-                        }
-                    }
-                    Text(
-                        text = summaryParts.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            textDirection = TextDirection.Ltr,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
 
                 Spacer(Modifier.width(8.dp))
@@ -926,7 +821,15 @@ private fun PrayerRowCard(
                         testTag = "prayer_sound_$testTagKey",
                     )
 
-                    // 2. Pre-prayer reminder (-30..0 min) with separate sound (not shown for Duha)
+                    // 2. Per-prayer manual time adjustment (-30..+30 min)
+                    PrayerTimeAdjustmentControl(
+                        testTagKey = testTagKey,
+                        label = label,
+                        offset = config.timeOffsetMinutes,
+                        onChange = { next -> onUpdate { it.copy(timeOffsetMinutes = next) } },
+                    )
+
+                    // 3. Pre-prayer reminder (-30..0 min) with separate sound (not shown for Duha)
                     if (showPreAlert) {
                         Surface(
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
@@ -970,15 +873,8 @@ private fun PrayerRowCard(
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.End,
                                     ) {
-                                        Text(
-                                            text = formatPrayerOffsetDescription(previewPreMinutes),
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                textDirection = TextDirection.Ltr,
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
                                         Surface(
                                             color = MaterialTheme.colorScheme.primaryContainer,
                                             shape = RoundedCornerShape(10.dp),
@@ -1039,17 +935,11 @@ private fun PrayerRowCard(
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Do Not Disturb",
-                                            style = MaterialTheme.typography.titleSmall,
-                                        )
-                                        Text(
-                                            text = "Silence device during $label",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
+                                    Text(
+                                        text = "Do Not Disturb",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier.weight(1f),
+                                    )
                                     Switch(
                                         checked = config.dndEnabled,
                                         onCheckedChange = { checked ->
@@ -1066,18 +956,12 @@ private fun PrayerRowCard(
                                     var previewEnd by remember(config.dndEndMinutes) {
                                         mutableStateOf(config.dndEndMinutes)
                                     }
-                                    val durationMin = (previewEnd - previewStart).coerceAtLeast(5)
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            horizontalArrangement = Arrangement.End,
                                         ) {
-                                            Text(
-                                                text = "$durationMin min window",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
                                             Surface(
                                                 color = MaterialTheme.colorScheme.primaryContainer,
                                                 shape = RoundedCornerShape(10.dp),
@@ -1234,211 +1118,77 @@ private fun HijriOffsetCard(
 }
 
 @Composable
-private fun PrayerTimeAdjustmentsCard(
-    prayerSettings: PrayerSettings,
-    schedule: DailyPrayerSchedule,
-    today: LocalDate,
-    use24h: Boolean,
-    onAdjustPrayer: (PrayerName, Int) -> Unit,
-    onAdjustDuha: (Int) -> Unit,
+private fun PrayerTimeAdjustmentControl(
+    testTagKey: String,
+    label: String,
+    offset: Int,
+    onChange: (Int) -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(true) }
-    val allOffsets = PrayerName.entries.map { prayerSettings.configFor(it).timeOffsetMinutes } +
-        prayerSettings.duhaConfig.timeOffsetMinutes
-    val adjustedCount = allOffsets.count { it != 0 }
-
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded }
-                    .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
-                    .testTag("prayer_adjustments_header"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Adjust prayer times",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        text = if (adjustedCount == 0) {
-                            "Fine-tune each prayer (±30 min)"
-                        } else {
-                            "$adjustedCount adjusted (±30 min)"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (adjustedCount > 0) {
-                    TextButton(
-                        onClick = {
-                            PrayerName.entries.forEach { prayer ->
-                                if (prayerSettings.configFor(prayer).timeOffsetMinutes != 0) {
-                                    onAdjustPrayer(prayer, 0)
-                                }
-                            }
-                            if (prayerSettings.duhaConfig.timeOffsetMinutes != 0) {
-                                onAdjustDuha(0)
-                            }
-                        },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("prayer_adjustments_reset"),
-                    ) {
-                        Text("Reset")
-                    }
-                }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                .testTag("prayer_adjust_row_$testTagKey"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Schedule,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = "Adjust prayer time",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    textDirection = TextDirection.Ltr,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
-                    onClick = { expanded = !expanded },
-                    modifier = Modifier.testTag("prayer_adjustments_toggle"),
+                    onClick = { onChange((offset + 1).coerceIn(PRAYER_TIME_ADJUST_MIN, PRAYER_TIME_ADJUST_MAX)) },
+                    enabled = offset < PRAYER_TIME_ADJUST_MAX,
+                    modifier = Modifier.testTag("prayer_adjust_inc_$testTagKey"),
                 ) {
                     Icon(
-                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                        contentDescription = if (expanded) "Collapse prayer time adjustments" else "Expand prayer time adjustments",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = "Increase $label time by 1 minute",
                     )
                 }
-            }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically(tween(220)) + fadeIn(tween(180)),
-                exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
-            ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .padding(bottom = 10.dp),
-                    ) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                        val entries = buildList {
-                            PrayerName.entries.forEach { prayer ->
-                                add(
-                                    AdjustmentEntry(
-                                        key = prayer.name.lowercase(),
-                                        label = prayer.displayArabicLabel(today),
-                                        timeText = formatLocalTime(schedule.timeFor(prayer), use24h),
-                                        offset = prayerSettings.configFor(prayer).timeOffsetMinutes,
-                                        onChange = { next -> onAdjustPrayer(prayer, next) },
-                                    ),
-                                )
-                                if (prayer == PrayerName.FAJR) {
-                                    add(
-                                        AdjustmentEntry(
-                                            key = "duha",
-                                            label = "الضحى",
-                                            timeText = formatLocalTime(schedule.duha, use24h),
-                                            offset = prayerSettings.duhaConfig.timeOffsetMinutes,
-                                            onChange = onAdjustDuha,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-
-                        entries.forEachIndexed { index, entry ->
-                            PrayerAdjustmentRow(entry)
-                            if (index < entries.lastIndex) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-                                )
-                            }
-                        }
-                    }
+                Text(
+                    text = if (offset > 0) "+$offset" else "$offset",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFeatureSettings = "tnum",
+                        textDirection = TextDirection.Ltr,
+                    ),
+                    fontWeight = if (offset != 0) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (offset != 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier
+                        .widthIn(min = 34.dp)
+                        .padding(horizontal = 2.dp),
+                    textAlign = TextAlign.Center,
+                )
+                IconButton(
+                    onClick = { onChange((offset - 1).coerceIn(PRAYER_TIME_ADJUST_MIN, PRAYER_TIME_ADJUST_MAX)) },
+                    enabled = offset > PRAYER_TIME_ADJUST_MIN,
+                    modifier = Modifier.testTag("prayer_adjust_dec_$testTagKey"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Remove,
+                        contentDescription = "Decrease $label time by 1 minute",
+                    )
                 }
-            }
-        }
-    }
-}
-
-private data class AdjustmentEntry(
-    val key: String,
-    val label: String,
-    val timeText: String,
-    val offset: Int,
-    val onChange: (Int) -> Unit,
-)
-
-@Composable
-private fun PrayerAdjustmentRow(entry: AdjustmentEntry) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
-            .testTag("prayer_adjust_row_${entry.key}"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Right side in RTL: Arabic prayer name + adjusted clock time preview.
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = entry.label,
-                fontFamily = ArabicHijriFontFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = 18.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = TextStyle(
-                    textDirection = TextDirection.Rtl,
-                    fontSynthesis = FontSynthesis.None,
-                ),
-            )
-            Text(
-                text = entry.timeText,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontFeatureSettings = "tnum",
-                    textDirection = TextDirection.Ltr,
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // Left side in RTL: + (increment)  number  - (decrement) matching HijriOffsetCard style.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = { entry.onChange((entry.offset + 1).coerceIn(PRAYER_TIME_ADJUST_MIN, PRAYER_TIME_ADJUST_MAX)) },
-                enabled = entry.offset < PRAYER_TIME_ADJUST_MAX,
-                modifier = Modifier.testTag("prayer_adjust_inc_${entry.key}"),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = "Increase ${entry.label} time by 1 minute",
-                )
-            }
-            Text(
-                text = if (entry.offset > 0) "+${entry.offset}" else "${entry.offset}",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFeatureSettings = "tnum",
-                    textDirection = TextDirection.Ltr,
-                ),
-                fontWeight = if (entry.offset != 0) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (entry.offset != 0) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier
-                    .widthIn(min = 34.dp)
-                    .padding(horizontal = 2.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-            IconButton(
-                onClick = { entry.onChange((entry.offset - 1).coerceIn(PRAYER_TIME_ADJUST_MIN, PRAYER_TIME_ADJUST_MAX)) },
-                enabled = entry.offset > PRAYER_TIME_ADJUST_MIN,
-                modifier = Modifier.testTag("prayer_adjust_dec_${entry.key}"),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Remove,
-                    contentDescription = "Decrease ${entry.label} time by 1 minute",
-                )
             }
         }
     }
@@ -1454,15 +1204,3 @@ private fun prayerIcon(prayer: PrayerName): ImageVector = when (prayer) {
 
 private fun formatLocalTime(time: LocalTime, @Suppress("UNUSED_PARAMETER") use24h: Boolean): String =
     format24.format(time)
-
-private fun formatCountdown(duration: Duration): String {
-    val totalMinutes = (duration.seconds.coerceAtLeast(0L) + 59L) / 60L
-    val hours = totalMinutes / 60L
-    val minutes = totalMinutes % 60L
-    return when {
-        hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
-        hours > 0 -> "${hours}h"
-        minutes > 0 -> "${minutes}m"
-        else -> "<1m"
-    }
-}
