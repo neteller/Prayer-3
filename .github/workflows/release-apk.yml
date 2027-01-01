@@ -99,14 +99,24 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.4.1"
 
       - name: Build APK
         run: |
-          chmod +x ./gradlew
-          if [ "${{ steps.signing.outputs.mode }}" = "release" ]; then
-            ./gradlew assembleRelease --no-daemon --stacktrace
+          if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x ./gradlew
+            if [ "${{ steps.signing.outputs.mode }}" = "release" ]; then
+              ./gradlew assembleRelease --no-daemon --stacktrace
+            else
+              ./gradlew assembleDebug --no-daemon --stacktrace
+            fi
           else
-            ./gradlew assembleDebug --no-daemon --stacktrace
+            if [ "${{ steps.signing.outputs.mode }}" = "release" ]; then
+              gradle assembleRelease --no-daemon --stacktrace
+            else
+              gradle assembleDebug --no-daemon --stacktrace
+            fi
           fi
 
       - name: Package APK and compute SHA-256
