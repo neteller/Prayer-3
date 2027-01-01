@@ -442,16 +442,17 @@ private fun PrayerWidgetPreviewCard(
                             }
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
-                        Row(
+                        Box(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
+                            contentAlignment = Alignment.Center,
                         ) {
                             Image(
                                 bitmap = moonBitmap,
                                 contentDescription = "Current moon phase",
-                                modifier = Modifier.size(13.dp),
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .size(13.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
                             val styledHijriArabic = remember(hijriArabicDate) {
                                 app.expressiveclock.widget.arabicWithWesternDigits(
                                     text = hijriArabicDate,
@@ -466,10 +467,13 @@ private fun PrayerWidgetPreviewCard(
                                 fontSize = 15.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
                                 style = TextStyle(
                                     textDirection = TextDirection.Rtl,
                                 ),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 19.dp),
                             )
                         }
 

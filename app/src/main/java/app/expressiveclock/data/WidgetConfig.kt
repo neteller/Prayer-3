@@ -80,8 +80,8 @@ data class WidgetConfig(
 )
 
 const val MIN_PRAYER_FONT_SCALE = 0.65f
-const val MAX_PRAYER_FONT_SCALE = 1.60f
-const val MAX_PRAYER_LABEL_SCALE = 2.50f
+const val MAX_PRAYER_FONT_SCALE = 2.10f
+const val MAX_PRAYER_LABEL_SCALE = 3.00f
 const val DEFAULT_PRAYER_FONT_SCALE = 1.0f
 
 fun clampPrayerFontScale(value: Float): Float =

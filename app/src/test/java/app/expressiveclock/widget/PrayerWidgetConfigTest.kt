@@ -30,18 +30,18 @@ class PrayerWidgetConfigTest {
         val original = WidgetConfig(
             prayerFont = WidgetFontFamily.SERIF,
             prayerWeight = DigitalTypefaceWeight.MEDIUM,
-            prayerDateFontScale = 1.25f,
-            prayerLabelFontScale = 2.50f,
-            prayerTimeFontScale = 1.45f,
+            prayerDateFontScale = 2.05f,
+            prayerLabelFontScale = 3.00f,
+            prayerTimeFontScale = 1.95f,
         )
 
         val decoded = parseWidgetConfig(encodeWidgetConfig(original))
 
         assertEquals(WidgetFontFamily.SERIF, decoded.prayerFont)
         assertEquals(DigitalTypefaceWeight.MEDIUM, decoded.prayerWeight)
-        assertEquals(1.25f, decoded.prayerDateFontScale)
-        assertEquals(2.50f, decoded.prayerLabelFontScale)
-        assertEquals(1.45f, decoded.prayerTimeFontScale)
+        assertEquals(2.05f, decoded.prayerDateFontScale)
+        assertEquals(3.00f, decoded.prayerLabelFontScale)
+        assertEquals(1.95f, decoded.prayerTimeFontScale)
     }
 
     @Test
@@ -70,7 +70,7 @@ class PrayerWidgetConfigTest {
         assertEquals(MAX_PRAYER_FONT_SCALE, clampPrayerFontScale(5.0f))
         assertEquals(MAX_PRAYER_FONT_SCALE, clampPrayerFontScale(MAX_PRAYER_FONT_SCALE))
         assertEquals(MAX_PRAYER_LABEL_SCALE, clampPrayerLabelScale(5.0f))
-        assertEquals(MAX_PRAYER_LABEL_SCALE, clampPrayerLabelScale(2.5f))
+        assertEquals(MAX_PRAYER_LABEL_SCALE, clampPrayerLabelScale(3.0f))
         assertEquals(MIN_PRAYER_FONT_SCALE, clampPrayerLabelScale(0.1f))
         assertEquals(DEFAULT_PRAYER_FONT_SCALE, clampPrayerLabelScale(Float.NaN))
         assertEquals(DEFAULT_PRAYER_FONT_SCALE, clampPrayerFontScale(Float.NaN))

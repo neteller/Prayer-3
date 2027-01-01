@@ -73,6 +73,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -348,7 +349,7 @@ fun PrayerCompactWidgetConfigScreen(
                     onValueChange = { config = config.copy(prayerLabelFontScale = clampPrayerLabelScale(it)) },
                     testTag = "prayer_label_font_scale_slider",
                     maxScale = MAX_PRAYER_LABEL_SCALE,
-                    steps = 36,
+                    steps = 46,
                 )
                 PrayerScaleSliderRow(
                     title = "Prayer times size",
@@ -439,7 +440,7 @@ private fun PrayerScaleSliderRow(
     onValueChange: (Float) -> Unit,
     testTag: String,
     maxScale: Float = MAX_PRAYER_FONT_SCALE,
-    steps: Int = 18,
+    steps: Int = 28,
 ) {
     val pct = (value * 100f).roundToInt()
     Column(
@@ -572,17 +573,19 @@ private fun PrayerCompactLivePreview(
                 }
                 .padding(horizontal = 12.dp, vertical = 9.dp),
         ) {
-            Row(
+            Box(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                contentAlignment = Alignment.Center,
             ) {
+                val moonSizeDp = (13f * dateScale.coerceAtMost(1.25f)).dp
                 if (showMoon) {
                     Image(
                         bitmap = moonBitmap,
                         contentDescription = "Current moon phase",
-                        modifier = Modifier.size((13f * dateScale.coerceAtMost(1.25f)).dp),
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(moonSizeDp),
                     )
-                    Spacer(Modifier.width(6.dp))
                 }
                 val arabicHijriStyled = remember(hijriArabic, fontFamily, fontWeight) {
                     arabicWithWesternDigits(
@@ -595,13 +598,16 @@ private fun PrayerCompactLivePreview(
                 Text(
                     text = arabicHijriStyled,
                     color = dateColor,
-                    fontSize = (14.5f * dateScale).coerceIn(10f, 26f).sp,
+                    fontSize = (14.5f * dateScale).coerceIn(10f, 34f).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                     style = TextStyle(
                         textDirection = TextDirection.Rtl,
                     ),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = if (showMoon) moonSizeDp + 6.dp else 0.dp),
                 )
             }
 
@@ -686,7 +692,7 @@ private fun PrayerCompactLivePreview(
                             color = dateColor,
                             fontFamily = PrayerArabicFontFamily,
                             fontWeight = FontWeight.Normal,
-                            fontSize = (13f * labelScale).coerceIn(8.5f, 34f).sp,
+                            fontSize = (13f * labelScale).coerceIn(8.5f, 42f).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = TextStyle(
@@ -699,7 +705,7 @@ private fun PrayerCompactLivePreview(
                             color = dateColor,
                             fontFamily = fontFamily,
                             fontWeight = fontWeight,
-                            fontSize = (13f * timeScale).coerceIn(8.5f, 22f).sp,
+                            fontSize = (13f * timeScale).coerceIn(8.5f, 30f).sp,
                             maxLines = 1,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                         )

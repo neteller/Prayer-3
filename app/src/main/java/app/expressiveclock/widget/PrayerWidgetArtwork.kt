@@ -27,6 +27,9 @@ import app.expressiveclock.core.PrayerName
 import app.expressiveclock.core.PrayerSettings
 import app.expressiveclock.data.DigitalBackground
 import app.expressiveclock.data.DigitalTypefaceWeight
+import app.expressiveclock.data.MAX_PRAYER_FONT_SCALE
+import app.expressiveclock.data.MAX_PRAYER_LABEL_SCALE
+import app.expressiveclock.data.MIN_PRAYER_FONT_SCALE
 import app.expressiveclock.data.WidgetConfig
 import app.expressiveclock.data.clampPrayerFontScale
 import app.expressiveclock.data.clampPrayerLabelScale
@@ -134,15 +137,15 @@ internal object PrayerWidgetArtwork {
 
         // Split vertical space dynamically according to the user's font scales so enlarging
         // either the dates or the prayer rows actually gives that row more room to grow.
-        val topWeight = 0.85f * maxOf(dateScale, timeScale * 0.85f).coerceIn(0.65f, 1.60f)
-        val bottomWeight = 1.15f * maxOf(labelScale, timeScale).coerceIn(0.65f, 2.50f)
+        val topWeight = 0.85f * maxOf(dateScale, timeScale * 0.85f).coerceIn(MIN_PRAYER_FONT_SCALE, MAX_PRAYER_FONT_SCALE)
+        val bottomWeight = 1.15f * maxOf(labelScale, timeScale).coerceIn(MIN_PRAYER_FONT_SCALE, MAX_PRAYER_LABEL_SCALE)
         val topRowH = (contentH * (topWeight / (topWeight + bottomWeight)))
-            .coerceIn(contentH * 0.20f, contentH * 0.56f)
+            .coerceIn(contentH * 0.20f, contentH * 0.60f)
         val bottomRowTop = padY + topRowH + horizonGap + horizonH + horizonGap
         val bottomRowH = (h - padY - bottomRowTop).coerceAtLeast(16f)
 
-        // Left: optional moon phase icon; right/remaining width: full Arabic date line
-        // with Western (0-9) digits rendered in the phone's default font.
+        // Left: optional moon phase icon; Arabic Hijri date centered horizontally across the card.
+        var hijriMinLeft = padX
         var hijriMaxW = innerW
         val rowCy = padY + topRowH / 2f
         if (config.showDayOfWeek) {
@@ -157,6 +160,7 @@ internal object PrayerWidgetArtwork {
                     rimColor = ColorUtils.setAlphaComponent(accentColor, 140),
                 )
                 canvas.drawBitmap(moonBmp, padX, rowCy - moonBmp.height / 2f, null)
+                hijriMinLeft = padX + moonBmp.width + moonGap
                 hijriMaxW = (innerW - moonBmp.width - moonGap).coerceAtLeast(innerW * 0.5f)
             }
         }
@@ -167,7 +171,9 @@ internal object PrayerWidgetArtwork {
             text = fullDateArabic,
             color = dateColor,
             digitWeight = config.prayerWeight,
-            rightX = (w - padX).roundToInt().toFloat(),
+            cardWidth = w.toFloat(),
+            minLeftX = hijriMinLeft,
+            maxRightX = w - padX,
             centerY = rowCy,
             maxWidthPx = hijriMaxW,
             maxHeightPx = topRowH * 1.04f,
@@ -375,7 +381,9 @@ internal object PrayerWidgetArtwork {
         text: String,
         color: Int,
         digitWeight: DigitalTypefaceWeight,
-        rightX: Float,
+        cardWidth: Float,
+        minLeftX: Float,
+        maxRightX: Float,
         centerY: Float,
         maxWidthPx: Float,
         maxHeightPx: Float,
@@ -401,7 +409,7 @@ internal object PrayerWidgetArtwork {
 
         val availW = maxWidthPx.coerceAtLeast(48f)
         val availH = maxHeightPx.coerceAtLeast(24f)
-        var sizePx = (availH * 0.56f * dateScale.coerceIn(0.65f, 1.60f)).coerceAtLeast(1f)
+        var sizePx = (availH * 0.62f * dateScale.coerceIn(MIN_PRAYER_FONT_SCALE, MAX_PRAYER_FONT_SCALE)).coerceAtLeast(1f)
         paint.textSize = sizePx
 
         val measuredW = Layout.getDesiredWidth(spanned, paint).coerceAtLeast(1f)
@@ -419,13 +427,14 @@ internal object PrayerWidgetArtwork {
         val layoutW = ceil(Layout.getDesiredWidth(spanned, paint) + 4f).toInt().coerceIn(24, availW.toInt().coerceAtLeast(24))
         val layout = StaticLayout.Builder
             .obtain(spanned, 0, spanned.length, paint, layoutW)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setTextDirection(TextDirectionHeuristics.RTL)
             .setIncludePad(false)
             .setMaxLines(1)
             .build()
 
-        val drawX = (rightX - layout.width).roundToInt().toFloat()
+        val maxLeft = (maxRightX - layout.width).coerceAtLeast(minLeftX)
+        val drawX = ((cardWidth - layout.width) / 2f).coerceIn(minLeftX, maxLeft).roundToInt().toFloat()
         val drawY = (centerY - layout.height / 2f).roundToInt().toFloat()
         canvas.save()
         canvas.translate(drawX, drawY)

@@ -103,7 +103,9 @@ class ClockWidgetConfigActivity : ComponentActivity() {
                             settings = settings,
                             isNew = savedConfig == null,
                             onCancel = { finish() },
-                            onSave = { config -> commit(appWidgetId, config) },
+                            onSave = { config ->
+                                commit(appWidgetId, config)
+                            },
                         )
                     }
                 }
